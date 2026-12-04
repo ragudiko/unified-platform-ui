@@ -27,6 +27,7 @@ import RocketLaunchOutlinedIcon from "@mui/icons-material/RocketLaunchOutlined";
 // import { previewCampaign, CampaignPreviewResult } from "../../services/campaignService";
 import {
   previewCampaign,
+  startCampaignWorkflow,
   type CampaignPreviewResult,
 } from "../../services/campaignService";
 
@@ -63,6 +64,7 @@ const campaigns = [
   },
 ];
 
+
 export default function CampaignDashboard() {
   // 1. State declarations
   const [selectedCampaign, setSelectedCampaign] = useState(
@@ -79,16 +81,18 @@ export default function CampaignDashboard() {
   );
 
   // 3. Event handler
-  const handlePrepareCampaign = async () => {
+  const handleLaunchCampaign = async () => {
     setIsPreparing(true);
     setApiError(null);
     setPreview(null);
 
     try {
-      const result = await previewCampaign({
+      const result = await startCampaignWorkflow({
         campaign_code: selectedCampaign,
         dry_run: true,
       });
+
+      setExecutionId(result.execution_id);
 
       setPreview(result);
     } catch (error: any) {
@@ -106,6 +110,8 @@ export default function CampaignDashboard() {
       setIsPreparing(false);
     }
   };
+
+  const [executionId, setExecutionId] = useState<string | null>(null);
 
   // 4. Return JSX
 
@@ -230,19 +236,20 @@ export default function CampaignDashboard() {
                       ? <CircularProgress size={18} color="inherit" />
                       : <RocketLaunchOutlinedIcon />
                   }
-                  onClick={handlePrepareCampaign}
+                  onClick={handleLaunchCampaign}
                   disabled={isPreparing}
                   sx={{ minWidth: 180 }}
                   >
-                  {isPreparing ? "Preparing..." : "Prepare Campaign"}
+                  {isPreparing ? "Starting Campaign..." : "Launch Campaign"}
               </Button>
             </Stack>
 
-            <Alert severity="info" sx={{ mt: 3 }}>
-              Workflow integration is the next step. The Prepare Campaign
-              action will invoke the existing campaign preparation workflow
-              through FastAPI.
-            </Alert>
+            {executionId && (
+              <Alert severity="info">
+                Campaign workflow started successfully.
+                Execution ID: {executionId}
+              </Alert>
+            )}
           </CardContent>
         </Card>
       )}
