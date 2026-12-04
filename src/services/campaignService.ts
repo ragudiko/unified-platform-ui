@@ -93,7 +93,7 @@ export async function approveCampaign(
   request: CampaignApprovalDecisionRequest = {}
 ): Promise<CampaignApproval> {
   const response = await api.post<CampaignApproval>(
-    `/api/campaigns/approve/${approvalId}`,
+    `/api/campaigns/approvals/${approvalId}/approve`,
     request
   );
 
@@ -106,7 +106,7 @@ export async function rejectCampaign(
   request: CampaignApprovalDecisionRequest = {}
 ): Promise<CampaignApproval> {
   const response = await api.post<CampaignApproval>(
-    `/api/campaigns/reject/${approvalId}`,
+    `/api/campaigns/approvals/${approvalId}/reject`,
     request
   );
 
@@ -131,6 +131,35 @@ export interface CampaignLaunchResult {
   message: string;
 }
 
+export interface ExistingCampaignResult {
+  campaign_code: string;
+  campaign_exists: boolean;
+  campaign_version?: number | null;
+  platform?: string | null;
+  platform_campaign_id?: string | null;
+  provision_status?: string | null;
+  created_at?: string | null;
+  published_at?: string | null;
+  approval_status?: ApprovalStatus | null;
+  approval_id?: number | null;
+  requested_by?: string | null;
+  requested_at?: string | null;
+  decided_by?: string | null;
+  decided_at?: string | null;
+  decision_comments?: string | null;
+  message: string;
+}
+
+export async function getExistingCampaign(
+  campaignCode: string,
+): Promise<ExistingCampaignResult> {
+  const response = await api.get<ExistingCampaignResult>(
+    `/api/existing/${encodeURIComponent(campaignCode)}`,
+  );
+
+  return response.data;
+}
+
 export async function launchCampaign(
   request: CampaignLaunchRequest
 ): Promise<CampaignLaunchResult> {
@@ -139,6 +168,24 @@ export async function launchCampaign(
     request
   );
 
+  return response.data;
+}
+
+export interface ApprovalWorkflowStartResult {
+  status: string;
+  campaign_code: string;
+  campaign_id: string;
+  approval_request_id: number;
+  execution_id: string;
+}
+
+export async function launchApprovedCampaign(
+  approvalId: number
+): Promise<ApprovalWorkflowStartResult> {
+  const response = await api.post<ApprovalWorkflowStartResult>(
+    `/api/campaigns/approvals/${approvalId}/launch`,
+    {}
+  );
   return response.data;
 }
 
@@ -155,6 +202,21 @@ export interface CampaignStartResult {
   status: string;
   campaign_code: string;
   execution_id: string;
+}
+
+export interface CampaignRelaunchRequest {
+  campaign_code: string;
+  campaign_id: string;
+}
+
+export async function relaunchExistingCampaign(
+  request: CampaignRelaunchRequest
+): Promise<CampaignStartResult> {
+  const response = await api.post<CampaignStartResult>(
+    "/api/campaigns/relaunch-existing",
+    request
+  );
+  return response.data;
 }
 
 export async function startCampaignWorkflow(

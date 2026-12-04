@@ -24,7 +24,7 @@ export default function Header() {
     >
       <Toolbar sx={{ justifyContent: "space-between", minHeight: 68 }}>
         <Box>
-          <Typography variant="subtitle1" fontWeight={600}>
+          <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
             Unified Commerce & Business Operations
           </Typography>
 
@@ -33,7 +33,7 @@ export default function Header() {
           </Typography>
         </Box>
 
-        <Box display="flex" alignItems="center" gap={2}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
           <Tooltip title="Notifications">
             <IconButton aria-label="Notifications">
               <NotificationsNoneIcon />

@@ -15,11 +15,19 @@ import Inventory2OutlinedIcon from "@mui/icons-material/Inventory2Outlined";
 import AccountTreeOutlinedIcon from "@mui/icons-material/AccountTreeOutlined";
 import GroupsOutlinedIcon from "@mui/icons-material/GroupsOutlined";
 
+type ActiveModule = "campaigns" | "customer-intelligence";
+
 const drawerWidth = 250;
 
 export { drawerWidth };
 
-export default function Sidebar() {
+export default function Sidebar({
+  activeModule,
+  onSelect,
+}: {
+  activeModule: ActiveModule;
+  onSelect: (module: ActiveModule) => void;
+}) {
   return (
     <Drawer
       variant="permanent"
@@ -70,7 +78,8 @@ export default function Sidebar() {
           </ListItemButton>
 
           <ListItemButton
-            selected
+            selected={activeModule === "campaigns"}
+            onClick={() => onSelect("campaigns")}
             sx={{
               borderRadius: 2,
               mb: 0.5,
@@ -88,7 +97,7 @@ export default function Sidebar() {
             </ListItemIcon>
             <ListItemText
               primary="Campaign Operations"
-              primaryTypographyProps={{ fontWeight: 600 }}
+              slotProps={{ primary: { sx: { fontWeight: 600 } } }}
             />
           </ListItemButton>
         </List>
@@ -116,7 +125,16 @@ export default function Sidebar() {
             <ListItemText primary="Integration & Automation" />
           </ListItemButton>
 
-          <ListItemButton disabled sx={{ borderRadius: 2, mb: 0.5 }}>
+          <ListItemButton
+            selected={activeModule === "customer-intelligence"}
+            onClick={() => onSelect("customer-intelligence")}
+            sx={{
+              borderRadius: 2,
+              mb: 0.5,
+              "&.Mui-selected": { backgroundColor: "#EFF6FF", color: "#1D4ED8" },
+              "&.Mui-selected:hover": { backgroundColor: "#DBEAFE" },
+            }}
+          >
             <ListItemIcon sx={{ minWidth: 38 }}>
               <GroupsOutlinedIcon />
             </ListItemIcon>

@@ -1,11 +1,17 @@
 
+import { useState } from "react";
 import { Box } from "@mui/material";
 
 import Sidebar, { drawerWidth } from "../components/Sidebar";
 import Header from "../components/Header";
 import CampaignDashboard from "../modules/campaigns/CampaignDashboard";
+import CustomerIntelligenceDashboard from "../modules/customer-intelligence/CustomerIntelligenceDashboard";
+
+type ActiveModule = "campaigns" | "customer-intelligence";
 
 export default function App() {
+  const [activeModule, setActiveModule] = useState<ActiveModule>("campaigns");
+
   return (
     <Box
       sx={{
@@ -14,7 +20,7 @@ export default function App() {
         backgroundColor: "background.default",
       }}
     >
-      <Sidebar />
+      <Sidebar activeModule={activeModule} onSelect={setActiveModule} />
 
       <Box
         sx={{
@@ -37,7 +43,7 @@ export default function App() {
             mx: "auto",
           }}
         >
-          <CampaignDashboard />
+          {activeModule === "campaigns" ? <CampaignDashboard /> : <CustomerIntelligenceDashboard />}
         </Box>
       </Box>
     </Box>
