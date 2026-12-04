@@ -1,0 +1,348 @@
+import { useMemo, useState } from "react";
+import {
+  Alert,
+  Box,
+  Button,
+  Card,
+  CardContent,
+  Chip,
+  CircularProgress,
+  FormControl,
+  InputLabel,
+  MenuItem,
+  Paper,
+  Select,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TablePagination,
+  TableRow,
+  TextField,
+  Typography,
+} from "@mui/material";
+import InsightsOutlinedIcon from "@mui/icons-material/InsightsOutlined";
+import PlayArrowOutlinedIcon from "@mui/icons-material/PlayArrowOutlined";
+import {
+  runCustomerSegmentation,
+  type CustomerSegmentationResult,
+} from "../../services/customerIntelligenceService";
+
+const formatNumber = (value: number | null | undefined, digits = 0) =>
+  value == null
+    ? "—"
+    : new Intl.NumberFormat(undefined, {
+        maximumFractionDigits: digits,
+      }).format(value);
+
+const BUSINESS_SEGMENTS = [
+  { segment: "Champions/VIP", segment_priority: 1 },
+  { segment: "At-Risk High-Value", segment_priority: 2 },
+  { segment: "Loyal/Regular", segment_priority: 3 },
+  { segment: "New/Potential Loyalists", segment_priority: 4 },
+  { segment: "Lost/Dormant", segment_priority: 5 },
+];
+
+export default function CustomerIntelligenceDashboard() {
+  const [clusterCount, setClusterCount] = useState(5);
+  const [snapshotDate, setSnapshotDate] = useState("");
+  const [analyzedSnapshotDate, setAnalyzedSnapshotDate] = useState<string | null>(null);
+  const [result, setResult] = useState<CustomerSegmentationResult | null>(null);
+  const [isRunning, setIsRunning] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [segmentFilter, setSegmentFilter] = useState("all");
+  const [page, setPage] = useState(0);
+  const [rowsPerPage, setRowsPerPage] = useState(10);
+
+  const segmentRows = result?.segment_summary ?? [];
+  const segments = result
+    ? BUSINESS_SEGMENTS.map((definition) =>
+        segmentRows.find((row) => row.segment === definition.segment) ?? {
+          ...definition,
+          customers: 0,
+          customer_pct: 0,
+          avg_recency: null,
+          avg_frequency: null,
+          avg_monetary: null,
+          total_monetary: 0,
+          revenue_pct: 0,
+        },
+      )
+    : [];
+  const populatedSegmentCount = segments.filter((segment) => segment.customers > 0).length;
+  const customers = result?.customer_segment_summary ?? [];
+  const filteredCustomers = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return customers.filter((customer) => {
+      const matchesSearch =
+        !query ||
+        customer.customer_id.toLowerCase().includes(query) ||
+        customer.segment.toLowerCase().includes(query);
+      const matchesSegment =
+        segmentFilter === "all" || customer.segment === segmentFilter;
+      return matchesSearch && matchesSegment;
+    });
+  }, [customers, search, segmentFilter]);
+
+  const handleRunAnalysis = async () => {
+    setIsRunning(true);
+    setError(null);
+    setPage(0);
+    try {
+      const analysis = await runCustomerSegmentation({
+        k: clusterCount,
+        ...(snapshotDate ? { snapshot_date: snapshotDate } : {}),
+      });
+      setResult(analysis);
+      setAnalyzedSnapshotDate(snapshotDate || null);
+    } catch (cause: unknown) {
+      const apiError = cause as {
+        response?: { data?: { detail?: unknown } };
+        message?: string;
+      };
+      const detail = apiError.response?.data?.detail;
+      setError(
+        typeof detail === "string"
+          ? detail
+          : apiError.message ?? "Customer analysis failed. Please try again.",
+      );
+    } finally {
+      setIsRunning(false);
+    }
+  };
+
+  return (
+    <Box>
+      <Stack
+        direction={{ xs: "column", sm: "row" }}
+        spacing={2}
+        sx={{ justifyContent: "space-between", alignItems: { sm: "center" }, mb: 3 }}
+      >
+        <Box>
+          <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+            <InsightsOutlinedIcon color="primary" />
+            <Typography variant="h4">Customer Intelligence</Typography>
+          </Stack>
+          <Typography color="text.secondary" sx={{ mt: 0.5 }}>
+            Analyze ERPNext customer purchase history and review RFM segments.
+          </Typography>
+        </Box>
+      </Stack>
+
+      <Card sx={{ mb: 3 }}>
+        <CardContent sx={{ p: 3 }}>
+          <Typography variant="h6">Run customer segmentation</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 2 }}>
+            Uses ERPNext sales orders to calculate recency, frequency, and monetary value, then groups customers into business segments.
+          </Typography>
+          {result && (
+            <Stack direction="row" spacing={1} sx={{ mb: 2, flexWrap: "wrap", rowGap: 1 }}>
+              <Chip
+                color="success"
+                variant="outlined"
+                label={`Displayed results from ${new Date(result.generated_at).toLocaleString()}`}
+              />
+              <Chip
+                color="primary"
+                variant="outlined"
+                label={`Snapshot: ${analyzedSnapshotDate ?? "Latest available"}`}
+              />
+            </Stack>
+          )}
+          <Stack
+            direction={{ xs: "column", sm: "row" }}
+            spacing={2}
+            sx={{ alignItems: { sm: "center" } }}
+          >
+            <TextField
+              label="Number of clusters"
+              type="number"
+              value={clusterCount}
+              onChange={(event) => setClusterCount(Math.min(10, Math.max(2, Number(event.target.value) || 2)))}
+              slotProps={{ htmlInput: { min: 2, max: 10 } }}
+              sx={{ width: { sm: 180 } }}
+              disabled={isRunning}
+            />
+            <TextField
+              label="Snapshot date (optional)"
+              type="date"
+              value={snapshotDate}
+              onChange={(event) => setSnapshotDate(event.target.value)}
+              slotProps={{ inputLabel: { shrink: true } }}
+              sx={{ width: { sm: 240 } }}
+              disabled={isRunning}
+            />
+            <Button
+              variant="contained"
+              startIcon={isRunning ? <CircularProgress size={18} color="inherit" /> : <PlayArrowOutlinedIcon />}
+              onClick={handleRunAnalysis}
+              disabled={isRunning}
+              sx={{ minWidth: 190, minHeight: 56 }}
+            >
+              {isRunning ? "Analyzing customers…" : "Run analysis"}
+            </Button>
+          </Stack>
+          <Alert severity="info" sx={{ mt: 2 }}>
+            Analysis runs in dry-run mode and does not update ERPNext customer fields. A snapshot date excludes orders placed after that date; leave it blank to use the latest available orders.
+          </Alert>
+          {isRunning && (
+            <Alert severity="info" sx={{ mt: 2 }}>
+              The analysis runs against ERPNext order data and may take several minutes. Keep this page open while it runs.
+            </Alert>
+          )}
+          {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
+        </CardContent>
+      </Card>
+
+      {result && (
+        <>
+          <Stack
+            direction={{ xs: "column", sm: "row" }}
+            spacing={2}
+            sx={{ mb: 3, flexWrap: "wrap" }}
+          >
+            <Card sx={{ flex: 1, minWidth: 180 }}>
+              <CardContent>
+                <Typography variant="body2" color="text.secondary">Customers analyzed</Typography>
+                <Typography variant="h4">{formatNumber(result.customers)}</Typography>
+              </CardContent>
+            </Card>
+            <Card sx={{ flex: 1, minWidth: 180 }}>
+              <CardContent>
+                <Typography variant="body2" color="text.secondary">Defined business segments</Typography>
+                <Typography variant="h4">{formatNumber(segments.length)}</Typography>
+              </CardContent>
+            </Card>
+            <Card sx={{ flex: 1, minWidth: 180 }}>
+              <CardContent>
+                <Typography variant="body2" color="text.secondary">Segments with customers</Typography>
+                <Typography variant="h4">{formatNumber(populatedSegmentCount)}</Typography>
+              </CardContent>
+            </Card>
+            <Card sx={{ flex: 1, minWidth: 180 }}>
+              <CardContent>
+                <Typography variant="body2" color="text.secondary">K-means clusters</Typography>
+                <Typography variant="h4">{formatNumber(result.k)}</Typography>
+              </CardContent>
+            </Card>
+          </Stack>
+
+          <Typography variant="h6" sx={{ mb: 1.5 }}>Segment overview</Typography>
+          <Box
+            sx={{
+              display: "grid",
+              gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", lg: "repeat(3, minmax(0, 1fr))" },
+              gap: 2,
+              mb: 3,
+            }}
+          >
+            {segments.map((segment) => (
+              <Card key={segment.segment} variant="outlined">
+                <CardContent>
+                  <Stack direction="row" spacing={1} sx={{ alignItems: "center", justifyContent: "space-between", mb: 1 }}>
+                    <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>{segment.segment}</Typography>
+                    <Chip size="small" label={`Priority ${segment.segment_priority}`} />
+                  </Stack>
+                  <Typography variant="h4">{formatNumber(segment.customers)}</Typography>
+                  <Typography variant="body2" color="text.secondary">{formatNumber(segment.customer_pct, 1)}% of customers</Typography>
+                  <Typography variant="body2" sx={{ mt: 1 }}>
+                    Avg. recency {formatNumber(segment.avg_recency, 1)} days · Avg. orders {formatNumber(segment.avg_frequency, 1)}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    Avg. spend {formatNumber(segment.avg_monetary, 2)} · Revenue share {formatNumber(segment.revenue_pct, 1)}%
+                  </Typography>
+                  {segment.customers === 0 && (
+                    <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                      No customers in this segment for the selected snapshot.
+                    </Typography>
+                  )}
+                </CardContent>
+              </Card>
+            ))}
+          </Box>
+
+          <Card>
+            <CardContent sx={{ p: 0 }}>
+              <Stack
+                direction={{ xs: "column", sm: "row" }}
+                spacing={2}
+                sx={{ p: 2, alignItems: { sm: "center" }, justifyContent: "space-between" }}
+              >
+                <Box>
+                  <Typography variant="h6">Customer assignments</Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    {formatNumber(filteredCustomers.length)} customers match the current filters.
+                  </Typography>
+                </Box>
+                <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
+                  <TextField
+                    size="small"
+                    label="Search customers or segments"
+                    value={search}
+                    onChange={(event) => { setSearch(event.target.value); setPage(0); }}
+                    sx={{ minWidth: 240 }}
+                  />
+                  <FormControl size="small" sx={{ minWidth: 200 }}>
+                    <InputLabel id="segment-filter-label">Segment</InputLabel>
+                    <Select
+                      labelId="segment-filter-label"
+                      value={segmentFilter}
+                      label="Segment"
+                      onChange={(event) => { setSegmentFilter(event.target.value); setPage(0); }}
+                    >
+                      <MenuItem value="all">All segments</MenuItem>
+                      {segments.map((segment) => <MenuItem key={segment.segment} value={segment.segment}>{segment.segment}</MenuItem>)}
+                    </Select>
+                  </FormControl>
+                </Stack>
+              </Stack>
+              <TableContainer component={Paper} elevation={0} sx={{ maxHeight: 560 }}>
+                <Table stickyHeader size="small">
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>ERPNext customer</TableCell>
+                      <TableCell>Segment</TableCell>
+                      <TableCell align="right">Recency (days)</TableCell>
+                      <TableCell align="right">Orders</TableCell>
+                      <TableCell align="right">Monetary</TableCell>
+                      <TableCell align="right">Cluster</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {filteredCustomers
+                      .slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage)
+                      .map((customer) => (
+                        <TableRow hover key={customer.customer_id}>
+                          <TableCell>{customer.customer_id}</TableCell>
+                          <TableCell><Chip size="small" variant="outlined" label={customer.segment} /></TableCell>
+                          <TableCell align="right">{formatNumber(customer.recency_days)}</TableCell>
+                          <TableCell align="right">{formatNumber(customer.frequency)}</TableCell>
+                          <TableCell align="right">{formatNumber(customer.monetary, 2)}</TableCell>
+                          <TableCell align="right">{formatNumber(customer.cluster_id)}</TableCell>
+                        </TableRow>
+                      ))}
+                    {filteredCustomers.length === 0 && (
+                      <TableRow><TableCell colSpan={6} align="center">No customers match these filters.</TableCell></TableRow>
+                    )}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+              <TablePagination
+                component="div"
+                count={filteredCustomers.length}
+                page={page}
+                onPageChange={(_, nextPage) => setPage(nextPage)}
+                rowsPerPage={rowsPerPage}
+                onRowsPerPageChange={(event) => { setRowsPerPage(Number(event.target.value)); setPage(0); }}
+                rowsPerPageOptions={[10, 25, 50, 100]}
+              />
+            </CardContent>
+          </Card>
+        </>
+      )}
+    </Box>
+  );
+}

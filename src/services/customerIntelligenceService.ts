@@ -1,0 +1,50 @@
+import api from "./api";
+
+export interface CustomerSegmentSummary {
+  segment: string;
+  segment_priority: number;
+  customers: number;
+  customer_pct: number;
+  avg_recency: number | null;
+  avg_frequency: number | null;
+  avg_monetary: number | null;
+  median_recency?: number | null;
+  median_frequency?: number | null;
+  median_monetary?: number | null;
+  total_monetary: number;
+  revenue_pct: number;
+}
+
+export interface CustomerSegment {
+  customer_id: string;
+  recency_days: number;
+  frequency: number;
+  monetary: number;
+  cluster_id: number;
+  segment: string;
+}
+
+export interface CustomerSegmentationResult {
+  generated_at: string;
+  customers: number;
+  k: number;
+  dry_run: boolean;
+  segment_summary: CustomerSegmentSummary[];
+  customer_segment_summary: CustomerSegment[];
+}
+
+export interface CustomerSegmentationRequest {
+  k: number;
+  snapshot_date?: string;
+}
+
+export async function runCustomerSegmentation(
+  request: CustomerSegmentationRequest,
+): Promise<CustomerSegmentationResult> {
+  const response = await api.post<CustomerSegmentationResult>(
+    "/api/customer-intelligence/segments",
+    request,
+    { timeout: 600_000 },
+  );
+  return response.data;
+}
