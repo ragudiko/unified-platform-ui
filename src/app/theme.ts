@@ -34,19 +34,34 @@ const theme = createTheme({
   },
   typography: {
     fontFamily: ["Inter", "Roboto", "Arial", "sans-serif"].join(","),
+    fontSize: 14,
+    h1: { fontWeight: 700, letterSpacing: "-0.035em" },
+    h2: { fontWeight: 700, letterSpacing: "-0.03em" },
+    h3: { fontWeight: 700, letterSpacing: "-0.025em" },
     h4: {
       fontWeight: 700,
-      fontSize: "1.65rem",
+      fontSize: "1.5rem",
+      letterSpacing: "-0.02em",
     },
     h5: {
       fontWeight: 700,
+      fontSize: "1.125rem",
     },
     h6: {
       fontWeight: 600,
+      fontSize: "1rem",
+    },
+    subtitle1: {
+      fontSize: "0.9375rem",
+    },
+    body2: {
+      fontSize: "0.8125rem",
+      lineHeight: 1.5,
     },
     button: {
       textTransform: "none",
       fontWeight: 600,
+      fontSize: "0.875rem",
     },
   },
   shape: {
@@ -56,8 +71,18 @@ const theme = createTheme({
     MuiCard: {
       styleOverrides: {
         root: {
-          border: "1px solid #E8EDF4",
-          boxShadow: "0 2px 8px rgba(15, 23, 42, 0.03)",
+          border: "1px solid #E2E8F0",
+          boxShadow: "0 1px 2px rgba(15, 23, 42, 0.025)",
+          borderRadius: 12,
+          backgroundImage: "none",
+        },
+      },
+    },
+    MuiCardContent: {
+      styleOverrides: {
+        root: {
+          padding: 16,
+          "&:last-child": { paddingBottom: 16 },
         },
       },
     },
@@ -65,7 +90,8 @@ const theme = createTheme({
       styleOverrides: {
         root: {
           borderRadius: 8,
-          padding: "9px 18px",
+          minHeight: 36,
+          padding: "7px 14px",
           boxShadow: "none",
         },
         contained: {
@@ -79,6 +105,28 @@ const theme = createTheme({
       styleOverrides: {
         rounded: {
           borderRadius: 10,
+        },
+      },
+    },
+    MuiAlert: {
+      styleOverrides: {
+        root: { borderRadius: 9, paddingTop: 2, paddingBottom: 2 },
+        message: { paddingTop: 7, paddingBottom: 7 },
+      },
+    },
+    MuiChip: {
+      styleOverrides: {
+        root: { fontWeight: 500 },
+      },
+    },
+    MuiTableCell: {
+      styleOverrides: {
+        root: { borderColor: "#E8EDF4", paddingTop: 9, paddingBottom: 9 },
+        head: {
+          color: "#475569",
+          fontWeight: 600,
+          fontSize: "0.75rem",
+          backgroundColor: "#F8FAFC",
         },
       },
     },
