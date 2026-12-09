@@ -1,0 +1,234 @@
+import api from "./api";
+
+// ---------------------------------------------------------------- snapshot
+
+export interface InventorySnapshotPreview {
+  total_bins_fetched: number;
+  mapped_records: number;
+  items: number;
+  mapped_warehouse_count: number;
+  unmapped_warehouses: string[];
+  unmapped_warehouse_count: number;
+  unmapped_bin_counts: Record<string, number>;
+  fractional_quantities_rounded_down: number;
+}
+
+export interface MismatchDetail {
+  item_code: string;
+  erp_warehouse: string;
+  expected_quantity: number;
+  saleor_quantity: number | null;
+  repaired: boolean;
+}
+
+export interface ReconciliationSummary {
+  run_id?: number;
+  status: "MATCH" | "MISMATCH" | "REPAIRED" | "FAILED" | string;
+  repair: boolean;
+  total_items: number;
+  warehouse_entries_checked: number;
+  quantity_matched: number;
+  quantity_mismatched: number;
+  missing_stock_entries: number;
+  repaired_entries: number;
+  missing_variants: number;
+  failed_items: number;
+  unmapped_warehouses: string[];
+  mismatch_details: MismatchDetail[];
+  missing_variant_details: { item_code: string }[];
+  failed_item_details: { item_code: string; error: string }[];
+}
+
+/** An item a full sync did not write to Saleor. */
+export interface NotSyncedItem {
+  item_code: string;
+  /** "not_in_saleor": no variant with this SKU in the channel; "failed": an error. */
+  reason: "not_in_saleor" | "failed" | string;
+  error: string;
+  /** Mapped warehouses the item has ERPNext stock records in. */
+  stock_levels: number;
+  /** Units Saleor would have offered across those warehouses. */
+  sellable_quantity: number;
+}
+
+export interface InventorySnapshotSyncResult {
+  snapshot: {
+    total_bins_fetched: number;
+    mapped_records: number;
+    unmapped_warehouses: string[];
+  };
+  sync: {
+    total_items: number;
+    synced_items: number;
+    missing_variants: number;
+    failed_items: number;
+    warehouse_entries_synced: number;
+    fractional_quantities_rounded_down: number;
+    missing_variant_details: NotSyncedItem[];
+    failed_item_details: NotSyncedItem[];
+  };
+  reconciliation: ReconciliationSummary;
+  overall_status: "SUCCESS" | "FAILED" | string;
+}
+
+export async function previewInventorySnapshot(): Promise<InventorySnapshotPreview> {
+  const response = await api.get<InventorySnapshotPreview>("/sync/inventory/preview", { timeout: 600_000 });
+  return response.data;
+}
+
+export async function syncInventorySnapshot(): Promise<InventorySnapshotSyncResult> {
+  const response = await api.post<InventorySnapshotSyncResult>("/sync/inventory/snapshot", {}, { timeout: 900_000 });
+  return response.data;
+}
+
+// ---------------------------------------------------------- warehouses
+
+export interface SaleorWarehouse {
+  id: string;
+  name: string;
+  isPrivate: boolean;
+}
+
+export interface ErpWarehouseRow {
+  erp_warehouse_id: string;
+  bin_count: number;
+  stocked_item_count: number;
+  mapping: {
+    saleor_warehouse_id: string;
+    saleor_warehouse_name: string | null;
+    saleor_is_private: boolean | null;
+    saleor_warehouse_missing: boolean;
+  } | null;
+  suggested_saleor_warehouse: { id: string; name: string } | null;
+}
+
+export interface WarehouseOverview {
+  erp_warehouses: ErpWarehouseRow[];
+  saleor_warehouses: SaleorWarehouse[];
+  mapped_count: number;
+  unmapped_with_stock: string[];
+}
+
+export async function getWarehouseOverview(): Promise<WarehouseOverview> {
+  const response = await api.get<WarehouseOverview>("/api/inventory/warehouses", { timeout: 120_000 });
+  return response.data;
+}
+
+export async function saveWarehouseMapping(erpWarehouseId: string, saleorWarehouseId: string): Promise<void> {
+  await api.put("/api/inventory/warehouse-mappings", {
+    erp_warehouse_id: erpWarehouseId,
+    saleor_warehouse_id: saleorWarehouseId,
+  });
+}
+
+export async function deleteWarehouseMapping(erpWarehouseId: string): Promise<void> {
+  await api.delete("/api/inventory/warehouse-mappings", { params: { erp_warehouse_id: erpWarehouseId } });
+}
+
+export interface ApplySuggestionsResult {
+  applied: { erp_warehouse_id: string; saleor_warehouse: string }[];
+  skipped: { erp_warehouse_id: string; reason: string }[];
+}
+
+export async function applyWarehouseSuggestions(erpWarehouseIds?: string[]): Promise<ApplySuggestionsResult> {
+  const response = await api.post<ApplySuggestionsResult>(
+    "/api/inventory/warehouse-mappings/apply-suggestions",
+    { erp_warehouse_ids: erpWarehouseIds ?? null },
+    { timeout: 120_000 },
+  );
+  return response.data;
+}
+
+// ------------------------------------------------------ reconciliation
+
+export interface ReconcileRun {
+  id: number;
+  trigger: string;
+  repair: boolean;
+  status: string;
+  started_at: string | null;
+  finished_at: string | null;
+  warehouse_entries_checked?: number;
+  quantity_matched?: number;
+  quantity_mismatched?: number;
+  missing_stock_entries?: number;
+  repaired_entries?: number;
+  missing_variants?: number;
+  failed_items?: number;
+  error?: string;
+}
+
+export async function runReconciliation(repair: boolean): Promise<ReconciliationSummary> {
+  const response = await api.post<ReconciliationSummary>("/api/inventory/reconcile", null, {
+    params: { repair },
+    timeout: 900_000,
+  });
+  return response.data;
+}
+
+export async function listReconcileRuns(limit = 20): Promise<ReconcileRun[]> {
+  const response = await api.get<ReconcileRun[]>("/api/inventory/reconcile/runs", { params: { limit } });
+  return response.data;
+}
+
+export async function getReconcileRun(runId: number): Promise<ReconcileRun & { details: ReconciliationSummary }> {
+  const response = await api.get<ReconcileRun & { details: ReconciliationSummary }>(`/api/inventory/reconcile/runs/${runId}`);
+  return response.data;
+}
+
+// ------------------------------------------------------ item & events
+
+export interface ItemResyncResult {
+  status: string;
+  item_code: string;
+  reason?: string;
+  warehouses: { erp_warehouse: string; saleor_quantity: number }[];
+}
+
+export async function resyncItem(itemCode: string): Promise<ItemResyncResult> {
+  const response = await api.post<ItemResyncResult>(
+    `/api/inventory/items/${encodeURIComponent(itemCode)}/sync`,
+    null,
+    { timeout: 120_000 },
+  );
+  return response.data;
+}
+
+export interface InventorySyncEvent {
+  id: number;
+  source: string;
+  item_code: string;
+  erp_warehouse_id: string | null;
+  saleor_quantity: number | null;
+  status: "SYNCED" | "FAILED" | "SKIPPED" | string;
+  error_message: string | null;
+  latency_seconds: number | null;
+  created_at: string;
+}
+
+export interface InventoryEventsResponse {
+  last_24h: {
+    counts: Record<string, number>;
+    webhook_latency_seconds: { samples: number; p50: number | null; p95: number | null; max: number | null };
+  };
+  events: InventorySyncEvent[];
+}
+
+export async function listInventoryEvents(params: {
+  status?: string;
+  item_code?: string;
+  limit?: number;
+}): Promise<InventoryEventsResponse> {
+  const response = await api.get<InventoryEventsResponse>("/api/inventory/events", { params });
+  return response.data;
+}
+
+// ------------------------------------------------------------ helpers
+
+export function apiErrorMessage(cause: unknown, fallback = "The request failed. Please try again."): string {
+  const apiError = cause as { response?: { data?: { detail?: unknown } }; message?: string };
+  const detail = apiError.response?.data?.detail;
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) return detail.map((d) => (d as { msg?: string }).msg ?? String(d)).join("; ");
+  return apiError.message ?? fallback;
+}

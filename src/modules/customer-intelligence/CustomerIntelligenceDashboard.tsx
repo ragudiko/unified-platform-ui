@@ -118,8 +118,8 @@ export default function CustomerIntelligenceDashboard() {
     <Box>
       <Stack
         direction={{ xs: "column", sm: "row" }}
-        spacing={2}
-        sx={{ justifyContent: "space-between", alignItems: { sm: "center" }, mb: 3 }}
+        spacing={1.5}
+        sx={{ justifyContent: "space-between", alignItems: { sm: "center" }, mb: 2 }}
       >
         <Box>
           <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
@@ -132,8 +132,8 @@ export default function CustomerIntelligenceDashboard() {
         </Box>
       </Stack>
 
-      <Card sx={{ mb: 3 }}>
-        <CardContent sx={{ p: 3 }}>
+      <Card sx={{ mb: 2 }}>
+        <CardContent sx={{ p: 2 }}>
           <Typography variant="h6">Run customer segmentation</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 2 }}>
             Uses ERPNext sales orders to calculate recency, frequency, and monetary value, then groups customers into business segments.
@@ -154,10 +154,11 @@ export default function CustomerIntelligenceDashboard() {
           )}
           <Stack
             direction={{ xs: "column", sm: "row" }}
-            spacing={2}
+            spacing={1.5}
             sx={{ alignItems: { sm: "center" } }}
           >
             <TextField
+              size="small"
               label="Number of clusters"
               type="number"
               value={clusterCount}
@@ -167,6 +168,7 @@ export default function CustomerIntelligenceDashboard() {
               disabled={isRunning}
             />
             <TextField
+              size="small"
               label="Snapshot date (optional)"
               type="date"
               value={snapshotDate}
@@ -180,7 +182,7 @@ export default function CustomerIntelligenceDashboard() {
               startIcon={isRunning ? <CircularProgress size={18} color="inherit" /> : <PlayArrowOutlinedIcon />}
               onClick={handleRunAnalysis}
               disabled={isRunning}
-              sx={{ minWidth: 190, minHeight: 56 }}
+              sx={{ minWidth: 170 }}
             >
               {isRunning ? "Analyzing customers…" : "Run analysis"}
             </Button>
@@ -201,8 +203,8 @@ export default function CustomerIntelligenceDashboard() {
         <>
           <Stack
             direction={{ xs: "column", sm: "row" }}
-            spacing={2}
-            sx={{ mb: 3, flexWrap: "wrap" }}
+            spacing={1.5}
+            sx={{ mb: 2, flexWrap: "wrap" }}
           >
             <Card sx={{ flex: 1, minWidth: 180 }}>
               <CardContent>
@@ -236,7 +238,7 @@ export default function CustomerIntelligenceDashboard() {
               display: "grid",
               gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", lg: "repeat(3, minmax(0, 1fr))" },
               gap: 2,
-              mb: 3,
+              mb: 2,
             }}
           >
             {segments.map((segment) => (
@@ -268,7 +270,7 @@ export default function CustomerIntelligenceDashboard() {
             <CardContent sx={{ p: 0 }}>
               <Stack
                 direction={{ xs: "column", sm: "row" }}
-                spacing={2}
+                spacing={1.5}
                 sx={{ p: 2, alignItems: { sm: "center" }, justifyContent: "space-between" }}
               >
                 <Box>

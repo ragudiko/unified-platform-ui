@@ -305,7 +305,7 @@ export default function CampaignDashboard() {
   return (
     <Box>
       {/* Page heading */}
-      <Box sx={{ mb: 3 }}>
+      <Box sx={{ mb: 2 }}>
         <Typography variant="h4">
           Campaign Operations
         </Typography>
@@ -316,11 +316,11 @@ export default function CampaignDashboard() {
       </Box>
 
       {/* Campaign selection */}
-      <Card sx={{ mb: 3 }}>
-        <CardContent sx={{ p: 3 }}>
+      <Card sx={{ mb: 2 }}>
+        <CardContent sx={{ p: 2 }}>
           <Stack
             direction={{ xs: "column", sm: "row" }}
-            spacing={2}
+            spacing={1.5}
             sx={{
               justifyContent: "space-between",
               alignItems: { xs: "stretch", sm: "center" },
@@ -362,11 +362,11 @@ export default function CampaignDashboard() {
 
       {/* Selected campaign details */}
       {campaign && (
-        <Card sx={{ mb: 3 }}>
-          <CardContent sx={{ p: 3 }}>
+        <Card sx={{ mb: 2 }}>
+          <CardContent sx={{ p: 2 }}>
             <Stack
               direction={{ xs: "column", md: "row" }}
-              spacing={2}
+              spacing={1.5}
               sx={{
                 justifyContent: "space-between",
                 alignItems: { xs: "flex-start", md: "center" },
@@ -419,7 +419,8 @@ export default function CampaignDashboard() {
                 </Stack>
               </Box>
 
-              <Button
+              <Box sx={{ display: "flex", flexDirection: "column", alignItems: { xs: "flex-start", md: "flex-end" }, gap: 0.75 }}>
+                <Button
                   variant="contained"
                   startIcon={
                     isPreparing
@@ -429,16 +430,20 @@ export default function CampaignDashboard() {
                   onClick={handlePrepareCampaign}
                   disabled={isPreparing}
                   sx={{ minWidth: 180 }}
-              >
+                >
                   {isPreparing ? "Preparing..." : "Prepare Campaign"}
-              </Button>
+                </Button>
+                <Typography variant="caption" color="text.secondary" sx={{ textAlign: { md: "right" }, maxWidth: 260 }}>
+                  The Prepare Campaign results will be shown in the Campaign Preparation Result section.
+                </Typography>
+              </Box>
             </Stack>
           </CardContent>
         </Card>
       )}
 
-      <Card sx={{ mb: 3 }}>
-        <CardContent sx={{ p: 3 }}>
+      <Card sx={{ mb: 2 }}>
+        <CardContent sx={{ p: 2 }}>
           <Typography variant="h6">Existing Campaign in Mautic</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
             Published or provisioned campaign information for the selected campaign code.
@@ -518,7 +523,7 @@ export default function CampaignDashboard() {
         </CardContent>
       </Card>
 
-      <Box sx={{ mb: 3 }}>
+      <Box sx={{ mb: 2 }}>
         {!existingCampaign?.campaign_exists && <Button
           variant="contained"
           color="primary"
@@ -552,7 +557,7 @@ export default function CampaignDashboard() {
 
       {/* Preparation result area */}
       <Card>
-        <CardContent sx={{ p: 3 }}>
+        <CardContent sx={{ p: 2 }}>
           <Typography variant="h6">
             Campaign Preparation Result
           </Typography>
@@ -574,8 +579,8 @@ export default function CampaignDashboard() {
             <Box>
               <Stack
                 direction={{ xs: "column", sm: "row" }}
-                spacing={2}
-                sx={{ mb: 3 }}
+                spacing={1.5}
+                sx={{ mb: 2 }}
               >
                 <Card variant="outlined" sx={{ flex: 1 }}>
                   <CardContent>
@@ -698,102 +703,6 @@ export default function CampaignDashboard() {
           
         </CardContent>
       </Card>
-
-      {/* Campaign lifecycle */}
-      <Box sx={{ mb: 3 }}>
-        <Typography variant="h6" sx={{ mb: 2 }}>
-          Campaign Lifecycle
-        </Typography>
-
-        <Box
-          sx={{
-            display: "grid",
-            gridTemplateColumns: {
-              xs: "1fr",
-              md: "repeat(3, minmax(0, 1fr))",
-            },
-            gap: 2,
-          }}
-        >
-          <Card>
-            <CardContent>
-              <Stack spacing={1.5}>
-                <FactCheckOutlinedIcon
-                  color="primary"
-                  sx={{ fontSize: 30 }}
-                />
-
-                <Typography sx={{ fontWeight: 600 }}>
-                  1. Prepare
-                </Typography>
-
-                <Typography variant="body2" color="text.secondary">
-                  Run the existing workflow to resolve the audience,
-                  check eligibility and generate the preparation summary.
-                </Typography>
-
-                <Chip
-                  label="Awaiting preparation"
-                  size="small"
-                  sx={{ alignSelf: "flex-start" }}
-                />
-              </Stack>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent>
-              <Stack spacing={1.5}>
-                <FactCheckOutlinedIcon
-                  color="action"
-                  sx={{ fontSize: 30 }}
-                />
-
-                <Typography sx={{ fontWeight: 600 }}>
-                  2. Review & Approve
-                </Typography>
-
-                <Typography variant="body2" color="text.secondary">
-                  Review the prepared audience and approve or reject
-                  the specific preparation result.
-                </Typography>
-
-                <Chip
-                  label="Awaiting preparation"
-                  size="small"
-                  sx={{ alignSelf: "flex-start" }}
-                />
-              </Stack>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent>
-              <Stack spacing={1.5}>
-                <RocketLaunchOutlinedIcon
-                  color="action"
-                  sx={{ fontSize: 30 }}
-                />
-
-                <Typography sx={{ fontWeight: 600 }}>
-                  3. Execute
-                </Typography>
-
-                <Typography variant="body2" color="text.secondary">
-                  On approval, invoke the existing execution workflow
-                  and display its actual outcome.
-                </Typography>
-
-                <Chip
-                  label="Awaiting approval"
-                  size="small"
-                  sx={{ alignSelf: "flex-start" }}
-                />
-              </Stack>
-            </CardContent>
-          </Card>
-        </Box>
-      </Box>
 
     </Box>
   );
