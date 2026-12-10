@@ -1,0 +1,342 @@
+import { useCallback, useEffect, useState } from "react";
+import type { ReactNode } from "react";
+import {
+  Alert,
+  Box,
+  Button,
+  Card,
+  CardContent,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
+  LinearProgress,
+  Snackbar,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TablePagination,
+  TableRow,
+  Tooltip,
+  Typography,
+} from "@mui/material";
+import RefreshOutlinedIcon from "@mui/icons-material/RefreshOutlined";
+import ReplayOutlinedIcon from "@mui/icons-material/ReplayOutlined";
+import SyncProblemOutlinedIcon from "@mui/icons-material/SyncProblemOutlined";
+import { apiErrorMessage } from "../../services/inventoryService";
+import {
+  getOrderSyncFailures,
+  retryOrderSyncFailure,
+  type FailedOrderSync,
+  type FailedReturnSync,
+  type FailureKind,
+  type OrderSyncFailures,
+  type RetryPolicy,
+} from "../../services/orderSyncService";
+import { EmptyState, PanelHeader, StatCard } from "../inventory/shared";
+import { formatDateTime, formatNumber } from "../inventory/format";
+
+type Toast = { message: string; severity: "success" | "error" } | null;
+type PendingRetry = { kind: FailureKind; id: number; title: string; effect: string } | null;
+
+const EVENT_LABEL: Record<string, string> = {
+  ORDER_CONFIRMED: "Order confirmation",
+  ORDER_CANCELLED: "Cancellation",
+  ORDER_FULLY_PAID: "Payment",
+};
+
+const EVENT_EFFECT: Record<string, string> = {
+  ORDER_CONFIRMED: "If it succeeds, ERPNext gets the submitted Sales Order and the stock is reserved.",
+  ORDER_CANCELLED: "If it succeeds, the ERPNext Sales Order is cancelled (or closed) and the stock is released.",
+};
+
+const RETURN_STATUS_LABEL: Record<string, string> = {
+  RETURNED: "Returned",
+  REFUNDED_AND_RETURNED: "Returned and refunded",
+  REFUNDED: "Refunded, goods kept",
+};
+
+const ROWS_PER_PAGE = 10;
+
+function policyText(policy: RetryPolicy | undefined) {
+  if (!policy) return "";
+  if (policy.interval_minutes <= 0) return "Automatic retry is off: retry failures here.";
+  return `Failures are retried automatically every ${policy.interval_minutes} minutes, up to ${policy.max_retries} times within ${policy.max_age_hours} hours. Older failures, and those that keep failing, wait for you here.`;
+}
+
+function RetryState({ auto }: { auto: boolean }) {
+  return auto ? (
+    <Chip size="small" color="info" variant="outlined" label="Retrying automatically" />
+  ) : (
+    <Chip size="small" color="warning" label="Needs attention" />
+  );
+}
+
+function ErrorText({ text }: { text: string | null }) {
+  if (!text) return <Typography variant="body2" sx={{ color: "text.secondary" }}>—</Typography>;
+  return (
+    <Tooltip title={text} placement="top-start">
+      <Typography
+        variant="body2"
+        sx={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", maxWidth: 520 }}
+      >
+        {text}
+      </Typography>
+    </Tooltip>
+  );
+}
+
+function FailureTable<T extends { id: number }>({
+  title,
+  description,
+  rows,
+  head,
+  renderRow,
+  empty,
+}: {
+  title: string;
+  description: string;
+  rows: T[];
+  head: string[];
+  renderRow: (row: T) => ReactNode;
+  empty: string;
+}) {
+  const [page, setPage] = useState(0);
+  const lastPage = Math.max(0, Math.ceil(rows.length / ROWS_PER_PAGE) - 1);
+  const shown = rows.slice(Math.min(page, lastPage) * ROWS_PER_PAGE, (Math.min(page, lastPage) + 1) * ROWS_PER_PAGE);
+  return (
+    <Card sx={{ mb: 2 }}>
+      <CardContent>
+        <PanelHeader title={title} description={description} />
+        {rows.length === 0 ? (
+          <EmptyState>{empty}</EmptyState>
+        ) : (
+          <>
+            <TableContainer>
+              <Table size="small">
+                <TableHead>
+                  <TableRow>
+                    {head.map((label) => (
+                      <TableCell key={label} align={label === "Action" ? "right" : "left"} sx={{ whiteSpace: "nowrap" }}>{label}</TableCell>
+                    ))}
+                  </TableRow>
+                </TableHead>
+                <TableBody>{shown.map((row) => renderRow(row))}</TableBody>
+              </Table>
+            </TableContainer>
+            {rows.length > ROWS_PER_PAGE && (
+              <TablePagination
+                component="div"
+                count={rows.length}
+                page={Math.min(page, lastPage)}
+                onPageChange={(_, next) => setPage(next)}
+                rowsPerPage={ROWS_PER_PAGE}
+                rowsPerPageOptions={[ROWS_PER_PAGE]}
+              />
+            )}
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function retryOutcome(result: Record<string, unknown>): string {
+  const status = String(result.status ?? "done").replace(/_/g, " ");
+  const salesOrder = result.erpnext_sales_order_id ? ` (${String(result.erpnext_sales_order_id)})` : "";
+  return `Retried: ${status}${salesOrder}.`;
+}
+
+export default function OrderSyncDashboard() {
+  const [data, setData] = useState<OrderSyncFailures | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [pending, setPending] = useState<PendingRetry>(null);
+  const [retrying, setRetrying] = useState(false);
+  const [toast, setToast] = useState<Toast>(null);
+
+  const reload = useCallback(() => {
+    setLoading(true);
+    setReloadKey((key) => key + 1);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    getOrderSyncFailures()
+      .then((result) => {
+        if (cancelled) return;
+        setData(result);
+        setError(null);
+      })
+      .catch((cause) => {
+        if (!cancelled) setError(apiErrorMessage(cause, "Could not load the order sync failures."));
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadKey]);
+
+  const runRetry = async () => {
+    if (!pending) return;
+    setRetrying(true);
+    try {
+      const result = await retryOrderSyncFailure(pending.kind, pending.id);
+      setToast({ message: `${pending.title.replace(/\?$/, "")}: ${retryOutcome(result)}`, severity: "success" });
+    } catch (cause) {
+      setToast({ message: apiErrorMessage(cause, "The retry failed."), severity: "error" });
+    } finally {
+      setRetrying(false);
+      setPending(null);
+      reload();
+    }
+  };
+
+  const orders = data?.orders ?? [];
+  const returns = data?.returns ?? [];
+  const needAttention = [...orders, ...returns].filter((row) => !row.auto_retry).length;
+  const autoRetrying = orders.length + returns.length - needAttention;
+  const firstLoad = loading && !data;
+
+  return (
+    <Box>
+      <Stack direction="row" spacing={1.5} sx={{ alignItems: "center", mb: 0.5 }}>
+        <SyncProblemOutlinedIcon color="primary" />
+        <Typography variant="h4">Order Sync</Typography>
+      </Stack>
+      <Typography sx={{ color: "text.secondary", mb: 2, maxWidth: 980 }}>
+        Saleor orders reach ERPNext on their own: confirmations, cancellations, payments, returns and refunds. This page lists
+        what did not get through. {policyText(data?.retry_policy)}
+      </Typography>
+
+      <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ mb: 2, flexWrap: "wrap", rowGap: 1.5 }}>
+        <StatCard label="Failed orders" loading={firstLoad} value={formatNumber(orders.length)} tone={orders.length ? "error" : undefined} hint="Confirmations and cancellations" />
+        <StatCard label="Failed returns" loading={firstLoad} value={formatNumber(returns.length)} tone={returns.length ? "error" : undefined} hint="Returns and refunds" />
+        <StatCard label="Retrying automatically" loading={firstLoad} value={formatNumber(autoRetrying)} hint="No action needed yet" />
+        <StatCard label="Need attention" loading={firstLoad} value={formatNumber(needAttention)} tone={needAttention ? "warning" : "success"} hint={needAttention ? "Fix the cause, then retry" : "Nothing waiting for you"} />
+      </Stack>
+
+      <Stack direction="row" sx={{ justifyContent: "flex-end", mb: 1 }}>
+        <Button startIcon={<RefreshOutlinedIcon />} onClick={reload} disabled={loading}>
+          Refresh
+        </Button>
+      </Stack>
+      {loading && <LinearProgress sx={{ mb: 1 }} aria-label="Loading failures" />}
+      {error && (
+        <Alert severity="error" sx={{ mb: 2 }} action={<Button color="inherit" size="small" onClick={reload}>Try again</Button>}>
+          {error}
+        </Alert>
+      )}
+
+      {data && (
+        <>
+          <FailureTable<FailedOrderSync>
+            title="Orders"
+            description="Saleor order events that did not create or cancel the ERPNext Sales Order. Hover over an error to read all of it."
+            rows={orders}
+            head={["Saleor order", "Event", "Error", "Attempts", "Last attempt", "State", "Action"]}
+            empty="No failed orders. Every confirmed or cancelled Saleor order reached ERPNext."
+            renderRow={(row) => (
+              <TableRow key={row.id} hover>
+                <TableCell sx={{ fontWeight: 600, whiteSpace: "nowrap" }}>#{row.saleor_order_number ?? "?"}</TableCell>
+                <TableCell sx={{ whiteSpace: "nowrap" }}>{EVENT_LABEL[row.event_type] ?? row.event_type}</TableCell>
+                <TableCell><ErrorText text={row.error_message} /></TableCell>
+                <TableCell>{formatNumber(row.retry_count)} / {data.retry_policy.max_retries}</TableCell>
+                <TableCell sx={{ whiteSpace: "nowrap" }}>{formatDateTime(row.updated_at)}</TableCell>
+                <TableCell><RetryState auto={row.auto_retry} /></TableCell>
+                <TableCell align="right">
+                  <Tooltip title={row.retryable ? "" : "Saleor resends this event itself"}>
+                    <span>
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        startIcon={<ReplayOutlinedIcon />}
+                        disabled={!row.retryable}
+                        onClick={() =>
+                          setPending({
+                            kind: "orders",
+                            id: row.id,
+                            title: `Retry order #${row.saleor_order_number ?? "?"}?`,
+                            effect: EVENT_EFFECT[row.event_type] ?? "The event is processed again now.",
+                          })
+                        }
+                      >
+                        Retry
+                      </Button>
+                    </span>
+                  </Tooltip>
+                </TableCell>
+              </TableRow>
+            )}
+          />
+          <FailureTable<FailedReturnSync>
+            title="Returns and refunds"
+            description="Saleor returns or line refunds that did not become an ERPNext return Delivery Note or Credit Note."
+            rows={returns}
+            head={["Sales Order", "In Saleor", "Error", "Attempts", "Last attempt", "State", "Action"]}
+            empty="No failed returns. Every Saleor return and refund is recorded in ERPNext."
+            renderRow={(row) => (
+              <TableRow key={row.id} hover>
+                <TableCell sx={{ fontWeight: 600, whiteSpace: "nowrap" }}>{row.erp_sales_order_id ?? "—"}</TableCell>
+                <TableCell sx={{ whiteSpace: "nowrap" }}>{RETURN_STATUS_LABEL[row.saleor_status] ?? row.saleor_status}</TableCell>
+                <TableCell><ErrorText text={row.error_message} /></TableCell>
+                <TableCell>{formatNumber(row.retry_count)} / {data.retry_policy.max_retries}</TableCell>
+                <TableCell sx={{ whiteSpace: "nowrap" }}>{formatDateTime(row.updated_at)}</TableCell>
+                <TableCell><RetryState auto={row.auto_retry} /></TableCell>
+                <TableCell align="right">
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    startIcon={<ReplayOutlinedIcon />}
+                    onClick={() =>
+                      setPending({
+                        kind: "returns",
+                        id: row.id,
+                        title: `Retry the return on ${row.erp_sales_order_id ?? "this order"}?`,
+                        effect: "If it succeeds, ERPNext gets the return Delivery Note and Credit Note, and the refund is recorded.",
+                      })
+                    }
+                  >
+                    Retry
+                  </Button>
+                </TableCell>
+              </TableRow>
+            )}
+          />
+        </>
+      )}
+
+      <Dialog open={Boolean(pending)} onClose={() => (retrying ? undefined : setPending(null))} aria-labelledby="retry-title">
+        <DialogTitle id="retry-title">{pending?.title}</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            The service reads the order from Saleor again and repeats the sync now, whatever its age or attempt count.{" "}
+            {pending?.effect} Fix the cause first (for example a missing warehouse mapping), or it fails again.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setPending(null)} disabled={retrying}>Cancel</Button>
+          <Button variant="contained" onClick={runRetry} disabled={retrying} startIcon={<ReplayOutlinedIcon />}>
+            {retrying ? "Retrying…" : "Retry now"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Snackbar open={Boolean(toast)} autoHideDuration={8000} onClose={() => setToast(null)} anchorOrigin={{ vertical: "bottom", horizontal: "right" }}>
+        {toast ? (
+          <Alert severity={toast.severity} variant="filled" onClose={() => setToast(null)} sx={{ width: "100%" }}>
+            {toast.message}
+          </Alert>
+        ) : undefined}
+      </Snackbar>
+    </Box>
+  );
+}

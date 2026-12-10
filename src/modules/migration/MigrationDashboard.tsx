@@ -3,6 +3,7 @@ import { Alert, Box, Button, Card, CardContent, CircularProgress, FormControl, I
 import CloudUploadOutlinedIcon from "@mui/icons-material/CloudUploadOutlined";
 import PlayArrowOutlinedIcon from "@mui/icons-material/PlayArrowOutlined";
 import { getImportStatus, migrationTypes, startImport, type MigrationRun, type MigrationType } from "../../services/migrationImportService";
+import { useConfirm } from "../../components/feedback/ConfirmProvider";
 
 export default function MigrationDashboard() {
   const [type, setType] = useState<MigrationType>("customers");
@@ -12,6 +13,7 @@ export default function MigrationDashboard() {
   const [uploadProgress, setUploadProgress] = useState(0);
   const [error, setError] = useState("");
   const selected = migrationTypes.find((entry) => entry.value === type)!;
+  const confirm = useConfirm();
 
   useEffect(() => {
     if (!run?.name || ["Completed", "Failed"].includes(run.status)) return;
@@ -24,6 +26,13 @@ export default function MigrationDashboard() {
 
   const start = async () => {
     if (!file) return;
+    const confirmed = await confirm({
+      title: `Import ${selected.label} into ERPNext?`,
+      message: <>The rows of <strong>{file.name}</strong> create or update {selected.label.toLowerCase()} records in ERPNext. This cannot be undone from here; rows that fail are listed in the summary.</>,
+      confirmLabel: "Run import",
+      tone: "warning",
+    });
+    if (!confirmed) return;
     setError(""); setRun(null); setBusy(true); setUploadProgress(0);
     try {
       const started = await startImport(file, type, setUploadProgress);
@@ -34,9 +43,10 @@ export default function MigrationDashboard() {
     } finally { setBusy(false); }
   };
 
+  const resultJson = run?.result;
   const summary = useMemo(() => {
-    try { return run?.result ? JSON.parse(run.result) as Record<string, unknown> : null; } catch { return null; }
-  }, [run?.result]);
+    try { return resultJson ? JSON.parse(resultJson) as Record<string, unknown> : null; } catch { return null; }
+  }, [resultJson]);
   const errors = Array.isArray(summary?.errors) ? summary.errors as Record<string, unknown>[] : [];
 
   return <Box>
@@ -51,8 +61,8 @@ export default function MigrationDashboard() {
             {migrationTypes.map((x) => <MenuItem key={x.value} value={x.value}>{x.label}</MenuItem>)}
           </Select>
         </FormControl>
-        <Box sx={{ p: 1.5, borderRadius: 1.5, bgcolor: "#F8FAFC" }}>
-          <Typography variant="body2" color="text.secondary">Expected worksheet(s)</Typography><Typography fontWeight={600}>{selected.sheets}</Typography>
+        <Box sx={{ p: 1.5, borderRadius: 1.5, bgcolor: "background.subtle" }}>
+          <Typography variant="body2" color="text.secondary">Expected worksheet(s)</Typography><Typography sx={{ fontWeight: 600 }}>{selected.sheets}</Typography>
         </Box>
         <Button component="label" variant="outlined" startIcon={<CloudUploadOutlinedIcon />} sx={{ alignSelf: "flex-start" }}>
           {file ? "Choose a different workbook" : "Browse for workbook"}
@@ -70,7 +80,7 @@ export default function MigrationDashboard() {
     {run?.status === "Failed" && run.error_message && <Alert severity="error" sx={{ mb: 2, whiteSpace: "pre-wrap" }}>{run.error_message}</Alert>}
     {run?.status === "Completed" && <Card sx={{ maxWidth: 900 }}><CardContent>
       <Typography variant="h6" sx={{ mb: 1.5 }}>Import summary</Typography>
-      <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+      <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
         {["created", "updated", "skipped", "failed"].filter((k) => summary?.[k] !== undefined).map((k) =>
           <Alert key={k} severity={k === "failed" && Number(summary?.[k]) > 0 ? "warning" : "success"} sx={{ py: 0 }}>{k}: {String(summary?.[k])}</Alert>)}
       </Stack>

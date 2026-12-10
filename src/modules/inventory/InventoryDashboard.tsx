@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Alert, Box, Snackbar, Stack, Tab, Tabs, Typography } from "@mui/material";
 import Inventory2OutlinedIcon from "@mui/icons-material/Inventory2Outlined";
+import { Navigate, useNavigate, useParams } from "react-router-dom";
 import {
   getWarehouseOverview,
   listInventoryEvents,
@@ -15,15 +16,17 @@ import SyncActivityPanel from "./SyncActivityPanel";
 import WarehouseMappingsPanel from "./WarehouseMappingsPanel";
 import { StatCard, StatusChip } from "./shared";
 import { formatDateTime, formatNumber, formatSeconds } from "./format";
+import { DEFAULT_INVENTORY_TAB, INVENTORY_TABS, isInventoryTab, type InventoryTabKey } from "./tabs";
 
-type TabKey = "insights" | "activity" | "reconciliation" | "warehouses" | "full-sync";
 type Toast = { message: string; severity: "success" | "info" | "error" } | null;
 
 // NFR-P03: ERPNext stock changes reach Saleor within 60 seconds.
 const LATENCY_TARGET_SECONDS = 60;
 
 export default function InventoryDashboard() {
-  const [tab, setTab] = useState<TabKey>("insights");
+  const { tab: tabParam } = useParams<{ tab?: string }>();
+  const navigate = useNavigate();
+  const tab: InventoryTabKey = isInventoryTab(tabParam) ? tabParam : DEFAULT_INVENTORY_TAB;
   const [toast, setToast] = useState<Toast>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [events, setEvents] = useState<InventoryEventsResponse | null>(null);
@@ -49,6 +52,9 @@ export default function InventoryDashboard() {
   const failed24h = events?.last_24h.counts.FAILED ?? 0;
   const synced24h = events?.last_24h.counts.SYNCED ?? 0;
   const p95 = events?.last_24h.webhook_latency_seconds.p95 ?? null;
+
+  // /inventory and unknown tabs land on the default tab, with its own URL.
+  if (tabParam !== tab) return <Navigate to={`/inventory/${tab}`} replace />;
 
   return (
     <Box>
@@ -91,12 +97,8 @@ export default function InventoryDashboard() {
       </Stack>
 
       <Box sx={{ borderBottom: 1, borderColor: "divider", mb: 2 }}>
-        <Tabs value={tab} onChange={(_, value: TabKey) => setTab(value)} variant="scrollable" allowScrollButtonsMobile>
-          <Tab value="insights" label="Insights" />
-          <Tab value="activity" label="Sync activity" />
-          <Tab value="reconciliation" label="Reconciliation" />
-          <Tab value="warehouses" label="Warehouse mappings" />
-          <Tab value="full-sync" label="Full sync" />
+        <Tabs value={tab} onChange={(_, value: InventoryTabKey) => navigate(`/inventory/${value}`)} variant="scrollable" allowScrollButtonsMobile>
+          {INVENTORY_TABS.map((t) => <Tab key={t.key} value={t.key} label={t.label} />)}
         </Tabs>
       </Box>
 
