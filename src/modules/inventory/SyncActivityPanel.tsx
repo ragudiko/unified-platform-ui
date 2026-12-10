@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   Alert,
+  AlertTitle,
   Button,
   Card,
   CardContent,
@@ -36,14 +37,15 @@ const SOURCE_LABELS: Record<string, string> = {
   reconcile: "Reconciliation repair",
   snapshot: "Full sync",
   fulfillment: "Delivery (fulfilment)",
+  order_cancel: "Saleor order cancelled",
 };
 
 export default function SyncActivityPanel({ onNotify, refreshKey }: {
-  onNotify: (message: string, severity?: "success" | "error") => void;
+  onNotify: (message: string, severity?: "success" | "info" | "error") => void;
   refreshKey: number;
 }) {
   const [data, setData] = useState<InventoryEventsResponse | null>(null);
-  const [status, setStatus] = useState("FAILED");
+  const [status, setStatus] = useState("ALL");
   const [itemFilter, setItemFilter] = useState("");
   const [loading, setLoading] = useState(true);
   const [reloadKey, setReloadKey] = useState(0);
@@ -79,7 +81,14 @@ export default function SyncActivityPanel({ onNotify, refreshKey }: {
     try {
       const result = await resyncItem(code);
       setResyncResult(result);
-      onNotify(`${code}: ${result.warehouses.length} Saleor stock levels updated from ERPNext.`);
+      const total = result.changed + result.unchanged;
+      if (result.status === "updated") {
+        onNotify(`${code}: ${formatNumber(result.changed)} of ${formatNumber(total)} Saleor stock levels updated from ERPNext.`);
+      } else if (result.status === "unchanged") {
+        onNotify(`${code}: already in sync. All ${formatNumber(total)} Saleor stock levels match ERPNext; nothing was changed.`, "info");
+      } else {
+        onNotify(`${code}: no stock in any mapped warehouse; nothing to sync.`, "info");
+      }
       reload();
     } catch (cause) {
       onNotify(apiErrorMessage(cause), "error");
@@ -94,7 +103,7 @@ export default function SyncActivityPanel({ onNotify, refreshKey }: {
         <CardContent>
           <PanelHeader
             title="Resync one item"
-            description="Reads the item's current stock in every mapped ERPNext warehouse and writes it to Saleor. Use it after fixing a failure listed below."
+            description="Compares the item's ERPNext stock in every mapped warehouse with Saleor and writes only the levels that differ. Use it after fixing a failure listed below."
           />
           <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
             <TextField
@@ -115,9 +124,7 @@ export default function SyncActivityPanel({ onNotify, refreshKey }: {
             </Button>
           </Stack>
           {resyncResult && (
-            <Alert severity="success" sx={{ mt: 2 }}>
-              {resyncResult.item_code}: {resyncResult.warehouses.map((w) => `${w.erp_warehouse} → ${formatNumber(w.saleor_quantity)}`).join(", ") || "no mapped stock"}
-            </Alert>
+            <ResyncOutcome result={resyncResult} />
           )}
         </CardContent>
       </Card>
@@ -135,14 +142,23 @@ export default function SyncActivityPanel({ onNotify, refreshKey }: {
           />
           <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ mb: 2 }}>
             <TextField select size="small" label="Status" value={status} onChange={(e) => setStatus(e.target.value)} sx={{ minWidth: 160 }}>
+              <MenuItem value="ALL">All</MenuItem>
               <MenuItem value="FAILED">Failed</MenuItem>
               <MenuItem value="SYNCED">Synced</MenuItem>
               <MenuItem value="SKIPPED">Skipped</MenuItem>
-              <MenuItem value="ALL">All</MenuItem>
             </TextField>
             <TextField size="small" label="SKU" value={itemFilter} onChange={(e) => setItemFilter(e.target.value)} sx={{ minWidth: 220 }} />
           </Stack>
           {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+          {status !== "FAILED" && (data?.last_24h.counts.FAILED ?? 0) > 0 && (
+            <Alert
+              severity="warning"
+              sx={{ mb: 2 }}
+              action={<Button color="inherit" size="small" onClick={() => setStatus("FAILED")}>Show failures</Button>}
+            >
+              {formatNumber(data?.last_24h.counts.FAILED ?? 0)} stock syncs failed in the last 24 hours.
+            </Alert>
+          )}
           {data && data.events.length === 0 ? (
             <EmptyState>{status === "FAILED" ? "No failed stock syncs. ERPNext and Saleor are in step." : "No sync events match these filters."}</EmptyState>
           ) : data ? (
@@ -198,5 +214,43 @@ export default function SyncActivityPanel({ onNotify, refreshKey }: {
         </CardContent>
       </Card>
     </Stack>
+  );
+}
+
+function ResyncOutcome({ result }: { result: ItemResyncResult }) {
+  const total = result.changed + result.unchanged;
+  if (result.status === "skipped") {
+    return (
+      <Alert severity="info" sx={{ mt: 2 }}>
+        <AlertTitle>{result.item_code}: nothing to sync</AlertTitle>
+        The item has no stock record in any mapped ERPNext warehouse, and Saleor holds no stock for it in a mapped warehouse.
+      </Alert>
+    );
+  }
+  if (result.status === "unchanged") {
+    return (
+      <Alert severity="info" sx={{ mt: 2 }}>
+        <AlertTitle>{result.item_code}: already in sync</AlertTitle>
+        All {formatNumber(total)} Saleor stock levels already match ERPNext. Nothing was changed.
+      </Alert>
+    );
+  }
+  const changes = result.warehouses.filter((w) => w.changed);
+  return (
+    <Alert severity="success" sx={{ mt: 2 }}>
+      <AlertTitle>
+        {result.item_code}: {formatNumber(result.changed)} of {formatNumber(total)} stock levels updated
+      </AlertTitle>
+      {changes.map((w) => (
+        <Typography key={w.erp_warehouse} variant="body2">
+          {w.erp_warehouse}: {w.previous_quantity === null ? "no stock row" : formatNumber(w.previous_quantity)} → {formatNumber(w.saleor_quantity)}
+        </Typography>
+      ))}
+      {result.unchanged > 0 && (
+        <Typography variant="body2" sx={{ mt: 0.5, color: "text.secondary" }}>
+          The other {formatNumber(result.unchanged)} already matched ERPNext and were left unchanged.
+        </Typography>
+      )}
+    </Alert>
   );
 }
