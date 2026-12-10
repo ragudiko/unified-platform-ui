@@ -73,7 +73,7 @@ export default function CustomerIntelligenceDashboard() {
       )
     : [];
   const populatedSegmentCount = segments.filter((segment) => segment.customers > 0).length;
-  const customers = result?.customer_segment_summary ?? [];
+  const customers = useMemo(() => result?.customer_segment_summary ?? [], [result]);
   const filteredCustomers = useMemo(() => {
     const query = search.trim().toLowerCase();
     return customers.filter((customer) => {

@@ -37,6 +37,7 @@ import {
   type CampaignPreviewResult,
   type CampaignStartResult,
 } from "../../services/campaignService";
+import { useConfirm } from "../../components/feedback/ConfirmProvider";
 
 // const [preview, setPreview] = useState<CampaignPreviewResult | null>(null);
 
@@ -79,11 +80,14 @@ export default function CampaignDashboard() {
   );
 
   const [preview, setPreview] = useState<CampaignPreviewResult | null>(null);
+  const confirm = useConfirm();
   const [isPreparing, setIsPreparing] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
   const [existingCampaign, setExistingCampaign] =
     useState<ExistingCampaignResult | null>(null);
-  const [isLoadingExisting, setIsLoadingExisting] = useState(true);
+  // The campaign whose status has been loaded; loading = it is not the selected one yet.
+  const [loadedCampaign, setLoadedCampaign] = useState<string | null>(null);
+  const isLoadingExisting = loadedCampaign !== selectedCampaign;
   const [existingCampaignError, setExistingCampaignError] = useState<string | null>(null);
   const [isLaunching, setIsLaunching] = useState(false);
   const [launchError, setLaunchError] = useState<string | null>(null);
@@ -98,20 +102,26 @@ export default function CampaignDashboard() {
     (item) => item.code === selectedCampaign
   );
 
-  // 3. Event handler
-  useEffect(() => {
-    let isCurrent = true;
-    setIsLoadingExisting(true);
+  // 3. Event handlers
+  const selectCampaign = (code: string) => {
+    // A different campaign starts with a clean slate.
+    setSelectedCampaign(code);
     setExistingCampaignError(null);
     setLaunchError(null);
     setLaunchResult(null);
     setApprovedLaunchStarted(false);
     setDecisionError(null);
     setDecisionMessage(null);
+  };
 
+  useEffect(() => {
+    let isCurrent = true;
     getExistingCampaign(selectedCampaign)
       .then((result) => {
-        if (isCurrent) setExistingCampaign(result);
+        if (isCurrent) {
+          setExistingCampaign(result);
+          setExistingCampaignError(null);
+        }
       })
       .catch((error: unknown) => {
         if (!isCurrent) return;
@@ -121,7 +131,7 @@ export default function CampaignDashboard() {
         setExistingCampaign(null);
       })
       .finally(() => {
-        if (isCurrent) setIsLoadingExisting(false);
+        if (isCurrent) setLoadedCampaign(selectedCampaign);
       });
 
     return () => {
@@ -159,7 +169,7 @@ export default function CampaignDashboard() {
         setExistingCampaign(result);
         setExistingCampaignError(null);
         if (result.provision_status === "PUBLISHED") {
-          setDecisionMessage("Campaign is published. No further launch is needed.");
+          setDecisionMessage("Campaign is published. No further action is needed.");
           setApprovedLaunchStarted(false);
           window.clearInterval(timer);
         }
@@ -170,6 +180,15 @@ export default function CampaignDashboard() {
     }, 2000);
     return () => window.clearInterval(timer);
   }, [approvedLaunchStarted, selectedCampaign]);
+
+  // Who an action reaches, from the last Prepare of this campaign (if any).
+  const audienceLine = () => {
+    if (!preview || preview.campaign_code !== selectedCampaign) {
+      return "Use Prepare first to see how many customers this campaign reaches.";
+    }
+    const demo = preview.demo_enabled ? ` Demo mode is on: only ${preview.demo_selected_count} selected customers are used.` : "";
+    return `Audience from the last Prepare: ${preview.eligible_count} eligible of ${preview.total_customers} customers.${demo}`;
+  };
 
   const handlePrepareCampaign = async () => {
     setIsPreparing(true);
@@ -210,6 +229,20 @@ export default function CampaignDashboard() {
     if ((!isNew && !canRelaunch) || isLoadingExisting || existingCampaignError) {
       return;
     }
+    const confirmed = await confirm(
+      isNew
+        ? {
+            title: `Launch campaign ${selectedCampaign}?`,
+            message: <>Workflow 1 copies the eligible customers to Mautic and creates the campaign there. Nothing is sent to customers yet: the campaign then waits for approval.<br /><br />{audienceLine()}</>,
+            confirmLabel: "Launch",
+          }
+        : {
+            title: `Request approval for ${selectedCampaign}?`,
+            message: <>The campaign already in Mautic goes back into the approval queue. Nothing is sent until someone approves it.<br /><br />{audienceLine()}</>,
+            confirmLabel: "Request approval",
+          }
+    );
+    if (!confirmed) return;
 
     setIsLaunching(true);
     setLaunchError(null);
@@ -239,6 +272,13 @@ export default function CampaignDashboard() {
 
   const handleApproveCampaign = async () => {
     if (!existingCampaign?.approval_id) return;
+    const confirmed = await confirm({
+      title: `Approve and launch ${selectedCampaign}?`,
+      message: <>Approving starts Workflow 2: Mautic publishes the campaign and sends its messages to the audience. Sent messages cannot be recalled.<br /><br />{audienceLine()}</>,
+      confirmLabel: "Approve & launch",
+      tone: "warning",
+    });
+    if (!confirmed) return;
     setIsDeciding(true);
     setDecisionError(null);
     setDecisionMessage(null);
@@ -258,6 +298,13 @@ export default function CampaignDashboard() {
 
   const handleLaunchApprovedCampaign = async () => {
     if (!existingCampaign?.approval_id) return;
+    const confirmed = await confirm({
+      title: `Launch approved campaign ${selectedCampaign}?`,
+      message: <>Workflow 2 publishes the campaign in Mautic and sends its messages to the audience. Sent messages cannot be recalled.<br /><br />{audienceLine()}</>,
+      confirmLabel: "Launch",
+      tone: "warning",
+    });
+    if (!confirmed) return;
     setIsDeciding(true);
     setDecisionError(null);
     setDecisionMessage(null);
@@ -285,6 +332,13 @@ export default function CampaignDashboard() {
 
   const handleRejectCampaign = async () => {
     if (!existingCampaign?.approval_id) return;
+    const confirmed = await confirm({
+      title: `Reject ${selectedCampaign}?`,
+      message: "The campaign is not published and nobody receives it. You can request approval again later.",
+      confirmLabel: "Reject",
+      tone: "error",
+    });
+    if (!confirmed) return;
     setIsDeciding(true);
     setDecisionError(null);
     setDecisionMessage(null);
@@ -346,7 +400,7 @@ export default function CampaignDashboard() {
                 value={selectedCampaign}
                 label="Campaign"
                 onChange={(event) =>
-                  setSelectedCampaign(event.target.value)
+                  selectCampaign(event.target.value)
                 }
               >
                 {campaigns.map((item) => (

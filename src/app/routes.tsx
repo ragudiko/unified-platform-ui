@@ -4,12 +4,14 @@ import CloudUploadOutlinedIcon from "@mui/icons-material/CloudUploadOutlined";
 import GroupsOutlinedIcon from "@mui/icons-material/GroupsOutlined";
 import Inventory2OutlinedIcon from "@mui/icons-material/Inventory2Outlined";
 import SyncProblemOutlinedIcon from "@mui/icons-material/SyncProblemOutlined";
-import CampaignDashboard from "../modules/campaigns/CampaignDashboard";
-import CustomerIntelligenceDashboard from "../modules/customer-intelligence/CustomerIntelligenceDashboard";
-import InventoryDashboard from "../modules/inventory/InventoryDashboard";
 import { INVENTORY_TABS } from "../modules/inventory/tabs";
-import MigrationDashboard from "../modules/migration/MigrationDashboard";
-import OrderSyncDashboard from "../modules/order-sync/OrderSyncDashboard";
+import {
+  CampaignDashboard,
+  CustomerIntelligenceDashboard,
+  InventoryDashboard,
+  MigrationDashboard,
+  OrderSyncDashboard,
+} from "./moduleViews";
 
 export interface ModuleRoute {
   path: string; // first URL segment, e.g. "inventory"

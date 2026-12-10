@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Box, Button, Typography } from "@mui/material";
+import { Suspense, useEffect, useState } from "react";
+import { Box, Button, LinearProgress, Typography } from "@mui/material";
 import { Link as RouterLink, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import Sidebar, { drawerWidth } from "../components/Sidebar";
 import Header from "../components/Header";
@@ -31,6 +31,7 @@ export default function App() {
       <Box sx={{ flexGrow: 1, width: { xs: "100%", md: `calc(100% - ${drawerWidth}px)` }, minWidth: 0, display: "flex", flexDirection: "column" }}>
         <Header onMenuClick={() => setMobileNavOpen(true)} />
         <Box component="main" sx={{ flexGrow: 1, p: { xs: 1.5, sm: 2, lg: 3 }, width: "100%", maxWidth: 1600, mx: "auto" }}>
+          <Suspense fallback={<LinearProgress aria-label="Loading module" />}>
           <Routes>
             <Route path="/" element={<Navigate to={DEFAULT_PATH} replace />} />
             {MODULE_ROUTES.map((route) => (
@@ -38,6 +39,7 @@ export default function App() {
             ))}
             <Route path="*" element={<NotFound />} />
           </Routes>
+          </Suspense>
         </Box>
         <Box component="footer" sx={{ borderTop: 1, borderColor: "divider", px: { xs: 2, md: 3 }, py: 1.25, textAlign: "center", bgcolor: "background.subtle" }}>
           <Typography variant="caption" sx={{ color: "text.secondary", fontWeight: 600, letterSpacing: 0.2 }}>SGG Solutions</Typography>
