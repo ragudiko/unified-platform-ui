@@ -318,7 +318,7 @@ export default function CampaignDashboard() {
         const latest = await getExistingCampaign(selectedCampaign);
         setExistingCampaign(latest);
         if (latest.provision_status === "PUBLISHED") {
-          setDecisionMessage("This campaign is already published. No further launch is needed.");
+          setDecisionMessage("This campaign is already published. No further action is needed.");
           return;
         }
       } catch {
