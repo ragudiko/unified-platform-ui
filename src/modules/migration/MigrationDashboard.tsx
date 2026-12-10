@@ -51,7 +51,7 @@ export default function MigrationDashboard() {
             {migrationTypes.map((x) => <MenuItem key={x.value} value={x.value}>{x.label}</MenuItem>)}
           </Select>
         </FormControl>
-        <Box sx={{ p: 1.5, borderRadius: 1.5, bgcolor: "#F8FAFC" }}>
+        <Box sx={{ p: 1.5, borderRadius: 1.5, bgcolor: "background.subtle" }}>
           <Typography variant="body2" color="text.secondary">Expected worksheet(s)</Typography><Typography fontWeight={600}>{selected.sheets}</Typography>
         </Box>
         <Button component="label" variant="outlined" startIcon={<CloudUploadOutlinedIcon />} sx={{ alignSelf: "flex-start" }}>

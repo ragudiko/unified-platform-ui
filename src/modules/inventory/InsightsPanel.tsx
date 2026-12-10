@@ -36,22 +36,23 @@ import {
 } from "../../services/inventoryService";
 import { EmptyState, PanelHeader, StatCard } from "./shared";
 import { formatCompactCurrency, formatCurrency, formatDate, formatNumber, formatPercent } from "./format";
+import { chartColors } from "../../app/theme";
 
 // Health colours, in the stacked-bar order (validated: adjacent pairs stay apart for
 // colour-blind readers). Dead stock is a deliberate neutral grey. Every segment is
 // also named in the legend, so colour never carries the meaning alone.
 const STATUS_META: { key: StockStatus; label: string; color: string }[] = [
-  { key: "healthy", label: "Healthy", color: "#16A34A" },
-  { key: "overstock", label: "Overstock", color: "#2563EB" },
-  { key: "low", label: "Low", color: "#D97706" },
-  { key: "out_of_stock", label: "Out of stock", color: "#B91C1C" },
-  { key: "dead", label: "Dead stock", color: "#64748B" },
+  { key: "healthy", label: "Healthy", color: chartColors.status.healthy },
+  { key: "overstock", label: "Overstock", color: chartColors.status.overstock },
+  { key: "low", label: "Low", color: chartColors.status.low },
+  { key: "out_of_stock", label: "Out of stock", color: chartColors.status.outOfStock },
+  { key: "dead", label: "Dead stock", color: chartColors.status.dead },
 ];
 const STATUS_LABEL = Object.fromEntries(STATUS_META.map((s) => [s.key, s.label])) as Record<StockStatus, string>;
 
 // Stock aging is a magnitude: one hue, light (recent sale) to dark (old).
-const AGING_COLORS = ["#BFDBFE", "#93C5FD", "#60A5FA", "#2563EB", "#1E3A8A"];
-const NEVER_SOLD_COLOR = "#CBD5E1";
+const AGING_COLORS = chartColors.sequential;
+const NEVER_SOLD_COLOR = chartColors.neutral;
 
 const ROLE_LABEL: Record<WarehouseRole, string> = {
   store: "Store",
