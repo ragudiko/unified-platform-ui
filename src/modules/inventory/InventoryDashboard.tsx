@@ -8,6 +8,7 @@ import {
   type InventoryEventsResponse,
   type ReconcileRun,
 } from "../../services/inventoryService";
+import InsightsPanel from "./InsightsPanel";
 import ReconciliationPanel from "./ReconciliationPanel";
 import SnapshotSyncPanel from "./SnapshotSyncPanel";
 import SyncActivityPanel from "./SyncActivityPanel";
@@ -15,14 +16,14 @@ import WarehouseMappingsPanel from "./WarehouseMappingsPanel";
 import { StatCard, StatusChip } from "./shared";
 import { formatDateTime, formatNumber, formatSeconds } from "./format";
 
-type TabKey = "activity" | "reconciliation" | "warehouses" | "full-sync";
+type TabKey = "insights" | "activity" | "reconciliation" | "warehouses" | "full-sync";
 type Toast = { message: string; severity: "success" | "info" | "error" } | null;
 
 // NFR-P03: ERPNext stock changes reach Saleor within 60 seconds.
 const LATENCY_TARGET_SECONDS = 60;
 
 export default function InventoryDashboard() {
-  const [tab, setTab] = useState<TabKey>("activity");
+  const [tab, setTab] = useState<TabKey>("insights");
   const [toast, setToast] = useState<Toast>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [events, setEvents] = useState<InventoryEventsResponse | null>(null);
@@ -91,6 +92,7 @@ export default function InventoryDashboard() {
 
       <Box sx={{ borderBottom: 1, borderColor: "divider", mb: 2 }}>
         <Tabs value={tab} onChange={(_, value: TabKey) => setTab(value)} variant="scrollable" allowScrollButtonsMobile>
+          <Tab value="insights" label="Insights" />
           <Tab value="activity" label="Sync activity" />
           <Tab value="reconciliation" label="Reconciliation" />
           <Tab value="warehouses" label="Warehouse mappings" />
@@ -98,6 +100,7 @@ export default function InventoryDashboard() {
         </Tabs>
       </Box>
 
+      {tab === "insights" && <InsightsPanel />}
       {tab === "activity" && <SyncActivityPanel onNotify={notify} refreshKey={refreshKey} />}
       {tab === "reconciliation" && <ReconciliationPanel onNotify={notify} onChanged={refresh} />}
       {tab === "warehouses" && <WarehouseMappingsPanel onNotify={(m, s) => { notify(m, s); refresh(); }} />}
