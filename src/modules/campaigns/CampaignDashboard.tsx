@@ -14,6 +14,7 @@ import {
   InputLabel,
   MenuItem,
   Select,
+  Snackbar,
   Stack,
   Typography,
 } from "@mui/material";
@@ -22,10 +23,13 @@ import CampaignIcon from "@mui/icons-material/Campaign";
 import GroupsOutlinedIcon from "@mui/icons-material/GroupsOutlined";
 import FactCheckOutlinedIcon from "@mui/icons-material/FactCheckOutlined";
 import RocketLaunchOutlinedIcon from "@mui/icons-material/RocketLaunchOutlined";
+import ScienceOutlinedIcon from "@mui/icons-material/ScienceOutlined";
+import PublicOutlinedIcon from "@mui/icons-material/PublicOutlined";
 //import PlayCircleOutlineIcon from "@mui/icons-material/PlayCircleOutline";
 //import RocketLaunchOutlinedIcon from "@mui/icons-material/RocketLaunchOutlined";
 // import { previewCampaign, CampaignPreviewResult } from "../../services/campaignService";
 import {
+  getCampaignRunMode,
   getExistingCampaign,
   previewCampaign,
   startCampaignWorkflow,
@@ -36,6 +40,7 @@ import {
   type ExistingCampaignResult,
   type CampaignPreviewResult,
   type CampaignStartResult,
+  type CampaignRunMode,
 } from "../../services/campaignService";
 import { useConfirm } from "../../components/feedback/ConfirmProvider";
 
@@ -96,6 +101,13 @@ export default function CampaignDashboard() {
   const [decisionError, setDecisionError] = useState<string | null>(null);
   const [decisionMessage, setDecisionMessage] = useState<string | null>(null);
   const [approvedLaunchStarted, setApprovedLaunchStarted] = useState(false);
+  // Dry run or live, from CAMPAIGN_DRY_RUN; null while loading or if it could not be read.
+  const [runMode, setRunMode] = useState<CampaignRunMode | null>(null);
+  const [runModeError, setRunModeError] = useState(false);
+  // Acknowledgement of the last action the user took (or its outcome).
+  const [ack, setAck] = useState<{ message: string; severity: "success" | "info" } | null>(null);
+  // Unknown counts as live: the warnings err on the side of real customers.
+  const isLive = runMode ? !runMode.dry_run : true;
 
   // 2. Derived campaign
   const campaign = campaigns.find(
@@ -113,6 +125,12 @@ export default function CampaignDashboard() {
     setDecisionError(null);
     setDecisionMessage(null);
   };
+
+  useEffect(() => {
+    getCampaignRunMode()
+      .then(setRunMode)
+      .catch(() => setRunModeError(true));
+  }, []);
 
   useEffect(() => {
     let isCurrent = true;
@@ -170,6 +188,7 @@ export default function CampaignDashboard() {
         setExistingCampaignError(null);
         if (result.provision_status === "PUBLISHED") {
           setDecisionMessage("Campaign is published. No further action is needed.");
+          setAck({ message: `${selectedCampaign} is published in Mautic.`, severity: "success" });
           setApprovedLaunchStarted(false);
           window.clearInterval(timer);
         }
@@ -186,9 +205,15 @@ export default function CampaignDashboard() {
     if (!preview || preview.campaign_code !== selectedCampaign) {
       return "Use Prepare first to see how many customers this campaign reaches.";
     }
-    const demo = preview.demo_enabled ? ` Demo mode is on: only ${preview.demo_selected_count} selected customers are used.` : "";
-    return `Audience from the last Prepare: ${preview.eligible_count} eligible of ${preview.total_customers} customers.${demo}`;
+    const reach = preview.demo_enabled
+      ? `Dry run: only ${preview.demo_selected_count} test customers receive it.`
+      : `Live: all ${preview.eligible_count} eligible customers receive it.`;
+    return `Audience from the last Prepare: ${preview.eligible_count} eligible of ${preview.total_customers} customers. ${reach}`;
   };
+
+  // Who the campaign reaches, for acknowledgements.
+  const reachText = () =>
+    runMode?.dry_run ? "its test customers only (dry run)" : "every eligible customer (live)";
 
   const handlePrepareCampaign = async () => {
     setIsPreparing(true);
@@ -259,6 +284,12 @@ export default function CampaignDashboard() {
       if (!isNew && existingCampaign) {
         setExistingCampaign({ ...existingCampaign, approval_status: "PENDING" });
       }
+      setAck({
+        message: isNew
+          ? `${selectedCampaign} launched: Workflow 1 is preparing it for approval.`
+          : `Approval requested for ${selectedCampaign}.`,
+        severity: "success",
+      });
     } catch (error: any) {
       const message =
         error.response?.data?.detail ||
@@ -274,9 +305,9 @@ export default function CampaignDashboard() {
     if (!existingCampaign?.approval_id) return;
     const confirmed = await confirm({
       title: `Approve and launch ${selectedCampaign}?`,
-      message: <>Approving starts Workflow 2: Mautic publishes the campaign and sends its messages to the audience. Sent messages cannot be recalled.<br /><br />{audienceLine()}</>,
+      message: <>Approving starts Workflow 2: Mautic publishes the campaign and sends its messages to the audience. Sent messages cannot be recalled.<br /><br />{audienceLine()}{isLive && <><br /><br /><strong>Live mode: real customers receive this campaign.</strong></>}</>,
       confirmLabel: "Approve & launch",
-      tone: "warning",
+      tone: isLive ? "error" : "warning",
     });
     if (!confirmed) return;
     setIsDeciding(true);
@@ -288,6 +319,7 @@ export default function CampaignDashboard() {
       const result = await launchApprovedCampaign(existingCampaign.approval_id);
       setApprovedLaunchStarted(true);
       setDecisionMessage(`Approved. Workflow 2 started (execution ${result.execution_id}).`);
+      setAck({ message: `You approved ${selectedCampaign}. It is being published to ${reachText()}.`, severity: "success" });
     } catch (error: any) {
       const message = error.response?.data?.detail || error.message || "Unable to approve and launch campaign.";
       setDecisionError(typeof message === "string" ? message : JSON.stringify(message));
@@ -300,9 +332,9 @@ export default function CampaignDashboard() {
     if (!existingCampaign?.approval_id) return;
     const confirmed = await confirm({
       title: `Launch approved campaign ${selectedCampaign}?`,
-      message: <>Workflow 2 publishes the campaign in Mautic and sends its messages to the audience. Sent messages cannot be recalled.<br /><br />{audienceLine()}</>,
+      message: <>Workflow 2 publishes the campaign in Mautic and sends its messages to the audience. Sent messages cannot be recalled.<br /><br />{audienceLine()}{isLive && <><br /><br /><strong>Live mode: real customers receive this campaign.</strong></>}</>,
       confirmLabel: "Launch",
-      tone: "warning",
+      tone: isLive ? "error" : "warning",
     });
     if (!confirmed) return;
     setIsDeciding(true);
@@ -312,6 +344,7 @@ export default function CampaignDashboard() {
       const result = await launchApprovedCampaign(existingCampaign.approval_id);
       setApprovedLaunchStarted(true);
       setDecisionMessage(`Workflow 2 started (execution ${result.execution_id}).`);
+      setAck({ message: `${selectedCampaign} is being published to ${reachText()}.`, severity: "success" });
     } catch (error: any) {
       const message = error.response?.data?.detail || error.message || "Unable to start the approved campaign.";
       try {
@@ -346,6 +379,7 @@ export default function CampaignDashboard() {
       await rejectCampaign(existingCampaign.approval_id);
       setExistingCampaign({ ...existingCampaign, approval_status: "REJECTED" });
       setDecisionMessage("Campaign rejected. It has not been published.");
+      setAck({ message: `You rejected ${selectedCampaign}. Nobody receives it.`, severity: "info" });
     } catch (error: any) {
       const message = error.response?.data?.detail || error.message || "Unable to reject campaign.";
       setDecisionError(typeof message === "string" ? message : JSON.stringify(message));
@@ -364,10 +398,38 @@ export default function CampaignDashboard() {
           Campaign Operations
         </Typography>
 
-        <Typography color="text.secondary" sx={{ mt: 0.5 }}>
-          Prepare, review and launch customer campaigns.
-        </Typography>
+        <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ mt: 0.5, alignItems: { sm: "center" } }}>
+          <Typography color="text.secondary">
+            Prepare, review and launch customer campaigns.
+          </Typography>
+          {runMode ? (
+            <Chip
+              size="small"
+              icon={runMode.dry_run ? <ScienceOutlinedIcon /> : <PublicOutlinedIcon />}
+              label={runMode.dry_run ? "Dry run: test customers only" : "Live: real customers"}
+              color={runMode.dry_run ? "info" : "error"}
+              variant={runMode.dry_run ? "outlined" : "filled"}
+              title={runMode.description}
+            />
+          ) : runModeError ? (
+            <Chip size="small" label="Run mode unknown" color="warning" variant="outlined" />
+          ) : null}
+        </Stack>
       </Box>
+
+      {runMode?.dry_run && (
+        <Alert severity="info" sx={{ mb: 2 }}>
+          Dry run: messages go only to each campaign's test customers, and real customers are not contacted.
+          Mautic still records the test contacts and the campaign (marked "[Dry run]").
+          A dry-run campaign can never go live: in live mode, Launch creates a separate live campaign.
+        </Alert>
+      )}
+
+      {runMode && !runMode.dry_run && (
+        <Alert severity="warning" sx={{ mb: 2 }}>
+          Live mode: launched campaigns reach every eligible customer. Set CAMPAIGN_DRY_RUN=true on the integration service to send only to test customers.
+        </Alert>
+      )}
 
       {/* Campaign selection */}
       <Card sx={{ mb: 2 }}>
@@ -521,6 +583,14 @@ export default function CampaignDashboard() {
                   color={existingCampaign.provision_status === "PUBLISHED" ? "success" : "info"}
                   size="small"
                 />
+                {existingCampaign.run_mode && (
+                  <Chip
+                    label={existingCampaign.run_mode === "LIVE" ? "Live campaign" : "Dry-run campaign"}
+                    color={existingCampaign.run_mode === "LIVE" ? "error" : "info"}
+                    variant="outlined"
+                    size="small"
+                  />
+                )}
                 <Typography variant="body2">{existingCampaign.message}</Typography>
               </Stack>
               <Typography variant="body2">
@@ -691,11 +761,11 @@ export default function CampaignDashboard() {
                 </Typography>
 
                 <Typography variant="body2">
-                  Demo Mode: <strong>{preview.demo_enabled ? "Enabled" : "Disabled"}</strong>
+                  Run mode: <strong>{preview.demo_enabled ? "Dry run (test customers only)" : "Live (all eligible customers)"}</strong>
                 </Typography>
 
                 <Typography variant="body2">
-                  Demo Selected: <strong>{preview.demo_selected_count}</strong>
+                  Recipients at launch: <strong>{preview.demo_selected_count}</strong>
                 </Typography>
               </Stack>
 
@@ -758,6 +828,18 @@ export default function CampaignDashboard() {
         </CardContent>
       </Card>
 
+      <Snackbar
+        open={ack !== null}
+        autoHideDuration={6000}
+        onClose={(_, reason) => { if (reason !== "clickaway") setAck(null); }}
+        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+      >
+        {ack ? (
+          <Alert severity={ack.severity} variant="filled" onClose={() => setAck(null)} sx={{ width: "100%" }}>
+            {ack.message}
+          </Alert>
+        ) : undefined}
+      </Snackbar>
     </Box>
   );
 }

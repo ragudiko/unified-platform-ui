@@ -32,6 +32,17 @@ export async function previewCampaign(
   return response.data;
 }
 
+// Run mode (CAMPAIGN_DRY_RUN on the integration service)
+export interface CampaignRunMode {
+  dry_run: boolean;
+  description: string;
+}
+
+export async function getCampaignRunMode(): Promise<CampaignRunMode> {
+  const response = await api.get<CampaignRunMode>("/api/campaigns/run-mode");
+  return response.data;
+}
+
 // =====================================================
 // Campaign Approval
 // =====================================================
@@ -138,6 +149,8 @@ export interface ExistingCampaignResult {
   platform?: string | null;
   platform_campaign_id?: string | null;
   provision_status?: string | null;
+  // DRY_RUN or LIVE: fixed when the campaign was created.
+  run_mode?: "DRY_RUN" | "LIVE" | null;
   created_at?: string | null;
   published_at?: string | null;
   approval_status?: ApprovalStatus | null;
