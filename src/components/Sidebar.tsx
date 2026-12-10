@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Box, Drawer, List, ListItemButton, ListItemIcon, ListItemText, Typography, useMediaQuery } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import CampaignIcon from "@mui/icons-material/Campaign";
@@ -7,6 +8,22 @@ import CloudUploadOutlinedIcon from "@mui/icons-material/CloudUploadOutlined";
 
 type ActiveModule = "campaigns" | "customer-intelligence" | "inventory" | "migration";
 const drawerWidth = 232;
+
+// Inventory first: it is the daily control surface and ERPNext stock is the system of record.
+const NAV_SECTIONS: { title: string; items: { module: ActiveModule; label: string; icon: ReactNode }[] }[] = [
+  {
+    title: "PLATFORM MODULES",
+    items: [
+      { module: "inventory", label: "Inventory Operations", icon: <Inventory2OutlinedIcon /> },
+      { module: "customer-intelligence", label: "Customer Intelligence", icon: <GroupsOutlinedIcon /> },
+      { module: "migration", label: "Data Migration", icon: <CloudUploadOutlinedIcon /> },
+    ],
+  },
+  {
+    title: "WORKSPACE",
+    items: [{ module: "campaigns", label: "Campaign Operations", icon: <CampaignIcon /> }],
+  },
+];
 export { drawerWidth };
 export default function Sidebar({ activeModule, onSelect, mobileOpen, onClose }: {
   activeModule: ActiveModule; onSelect: (module: ActiveModule) => void; mobileOpen: boolean; onClose: () => void;
@@ -18,14 +35,19 @@ export default function Sidebar({ activeModule, onSelect, mobileOpen, onClose }:
     sx={{ width: drawerWidth, flexShrink: 0, "& .MuiDrawer-paper": { width: drawerWidth, boxSizing: "border-box", borderRight: "1px solid #E8EDF4", bgcolor: "#FFF" } }}>
     <Box sx={{ px: 2.5, py: 2.25 }}><Typography variant="h6" color="primary" sx={{ fontWeight: 800, letterSpacing: 0.5 }}>UNIFIED</Typography><Typography variant="caption" color="text.secondary">Commerce &amp; Operations</Typography></Box>
     <Box sx={{ px: 1.5 }}>
-      <Typography variant="overline" color="text.secondary" sx={{ px: 1.5, fontWeight: 600 }}>WORKSPACE</Typography>
-      <List disablePadding sx={{ mt: 0.75 }}><ListItemButton selected={activeModule === "campaigns"} onClick={() => onSelect("campaigns")} sx={sx}><ListItemIcon sx={{ minWidth: 38, color: "inherit" }}><CampaignIcon /></ListItemIcon><ListItemText primary="Campaign Operations" slotProps={{ primary: { sx: { fontWeight: 600 } } }} /></ListItemButton></List>
-      <Typography variant="overline" color="text.secondary" sx={{ px: 1.5, mt: 2, display: "block", fontWeight: 600 }}>PLATFORM MODULES</Typography>
-      <List disablePadding sx={{ mt: 0.75 }}>
-        <ListItemButton selected={activeModule === "inventory"} onClick={() => onSelect("inventory")} sx={sx}><ListItemIcon sx={{ minWidth: 38 }}><Inventory2OutlinedIcon /></ListItemIcon><ListItemText primary="Inventory Operations" /></ListItemButton>
-        <ListItemButton selected={activeModule === "customer-intelligence"} onClick={() => onSelect("customer-intelligence")} sx={sx}><ListItemIcon sx={{ minWidth: 38 }}><GroupsOutlinedIcon /></ListItemIcon><ListItemText primary="Customer Intelligence" /></ListItemButton>
-        <ListItemButton selected={activeModule === "migration"} onClick={() => onSelect("migration")} sx={sx}><ListItemIcon sx={{ minWidth: 38 }}><CloudUploadOutlinedIcon /></ListItemIcon><ListItemText primary="Data Migration" /></ListItemButton>
-      </List>
+      {NAV_SECTIONS.map((section, index) => (
+        <Box key={section.title}>
+          <Typography variant="overline" color="text.secondary" sx={{ px: 1.5, mt: index ? 2 : 0, display: "block", fontWeight: 600 }}>{section.title}</Typography>
+          <List disablePadding sx={{ mt: 0.75 }}>
+            {section.items.map((item) => (
+              <ListItemButton key={item.module} selected={activeModule === item.module} onClick={() => onSelect(item.module)} sx={sx}>
+                <ListItemIcon sx={{ minWidth: 38, color: "inherit" }}>{item.icon}</ListItemIcon>
+                <ListItemText primary={item.label} />
+              </ListItemButton>
+            ))}
+          </List>
+        </Box>
+      ))}
     </Box>
     <Box sx={{ mt: "auto", px: 3, py: 2 }}><Typography variant="caption" color="text.secondary">Unified Platform - MVP</Typography></Box>
   </Drawer>;

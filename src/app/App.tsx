@@ -9,7 +9,7 @@ import MigrationDashboard from "../modules/migration/MigrationDashboard";
 
 type ActiveModule = "campaigns" | "customer-intelligence" | "inventory" | "migration";
 export default function App() {
-  const [activeModule, setActiveModule] = useState<ActiveModule>("campaigns");
+  const [activeModule, setActiveModule] = useState<ActiveModule>("inventory");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const selectModule = (module: ActiveModule) => { setActiveModule(module); setMobileNavOpen(false); };
   return <Box sx={{ display: "flex", minHeight: "100vh", backgroundColor: "background.default" }}>
