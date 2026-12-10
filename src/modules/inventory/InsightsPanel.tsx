@@ -166,6 +166,13 @@ export default function InsightsPanel() {
               Showing sales up to {formatDate(asOf)}. The default is {formatDate(data.default_as_of)}.
             </Alert>
           )}
+          {data && data.default_as_of && asOf === data.default_as_of && data.latest_sale_date && data.latest_sale_date > data.default_as_of && (
+            <Alert severity="info" sx={{ mb: 1 }}>
+              Sales up to {formatDate(data.default_as_of)}, the end of the migrated sales history. Orders since then
+              (latest {formatDate(data.latest_sale_date)}) do not yet fill a {data.window_days}-day window, so the default
+              moves to today once they do. Pick a later date to include them.
+            </Alert>
+          )}
           {error && error.key === requestKey && <Alert severity="error">{error.message}</Alert>}
           {loading && <LinearProgress sx={{ mt: 1 }} />}
         </CardContent>

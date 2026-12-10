@@ -35,6 +35,8 @@ import {
 } from "../../services/inventoryService";
 import { EmptyState, PanelHeader, StatCard, StatusChip } from "./shared";
 import { formatDateTime, formatNumber } from "./format";
+import { useAuth } from "../../app/auth/useAuth";
+import RoleHint from "../../app/auth/RoleHint";
 
 export default function ReconciliationPanel({ onNotify, onChanged }: {
   onNotify: (message: string, severity?: "success" | "error") => void;
@@ -44,6 +46,7 @@ export default function ReconciliationPanel({ onNotify, onChanged }: {
   const [selectedRunId, setSelectedRunId] = useState<number | null>(null);
   const [details, setDetails] = useState<ReconciliationSummary | null>(null);
   const [running, setRunning] = useState<"check" | "repair" | null>(null);
+  const canRun = useAuth().can("operations");
   const [confirmRepair, setConfirmRepair] = useState(false);
   const [filter, setFilter] = useState("");
   const [page, setPage] = useState(0);
@@ -114,7 +117,7 @@ export default function ReconciliationPanel({ onNotify, onChanged }: {
                   variant="outlined"
                   startIcon={running === "check" ? <CircularProgress size={16} /> : <FactCheckOutlinedIcon />}
                   onClick={() => void start(false)}
-                  disabled={running !== null}
+                  disabled={running !== null || !canRun}
                 >
                   Run check
                 </Button>
@@ -122,13 +125,14 @@ export default function ReconciliationPanel({ onNotify, onChanged }: {
                   variant="contained"
                   startIcon={running === "repair" ? <CircularProgress size={16} color="inherit" /> : <BuildOutlinedIcon />}
                   onClick={() => setConfirmRepair(true)}
-                  disabled={running !== null}
+                  disabled={running !== null || !canRun}
                 >
                   Check and repair
                 </Button>
               </>
             }
           />
+          <RoleHint allowed={["operations"]} action="Running a check or repair" />
           {running && <Alert severity="info">Comparing every mapped stock level with Saleor. This takes a minute or two.</Alert>}
           {error && <Alert severity="error" sx={{ mt: running ? 1.5 : 0 }}>{error}</Alert>}
 

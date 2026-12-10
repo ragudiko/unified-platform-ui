@@ -43,6 +43,8 @@ import {
   type CampaignRunMode,
 } from "../../services/campaignService";
 import { useConfirm } from "../../components/feedback/ConfirmProvider";
+import { useAuth } from "../../app/auth/useAuth";
+import { needsRole } from "../../app/auth/roles";
 
 // const [preview, setPreview] = useState<CampaignPreviewResult | null>(null);
 
@@ -86,6 +88,10 @@ export default function CampaignDashboard() {
 
   const [preview, setPreview] = useState<CampaignPreviewResult | null>(null);
   const confirm = useConfirm();
+  const { can, user } = useAuth();
+  const canLaunch = can("marketing");
+  const canDecide = can("approver");
+  const canStartApproved = can("approver", "marketing");
   const [isPreparing, setIsPreparing] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
   const [existingCampaign, setExistingCampaign] =
@@ -108,6 +114,9 @@ export default function CampaignDashboard() {
   const [ack, setAck] = useState<{ message: string; severity: "success" | "info" } | null>(null);
   // Unknown counts as live: the warnings err on the side of real customers.
   const isLive = runMode ? !runMode.dry_run : true;
+
+  // Separation of duties: the requester cannot approve their own campaign.
+  const isOwnRequest = Boolean(user && existingCampaign?.requested_by === user.user);
 
   // 2. Derived campaign
   const campaign = campaigns.find(
@@ -607,6 +616,8 @@ export default function CampaignDashboard() {
               </Typography>
               <Typography variant="body2">
                 Approval: <strong>{existingCampaign.approval_status ?? "—"}</strong>
+                {existingCampaign.requested_by && <> · requested by <strong>{existingCampaign.requested_by}</strong></>}
+                {existingCampaign.decided_by && existingCampaign.approval_status !== "PENDING" && <> · decided by <strong>{existingCampaign.decided_by}</strong></>}
               </Typography>
               {existingCampaign.provision_status === "READY" && existingCampaign.approval_status === "PENDING" && (
                 <Alert severity="info" sx={{ mt: 1 }}>
@@ -615,16 +626,21 @@ export default function CampaignDashboard() {
               )}
               {existingCampaign.approval_status === "PENDING" && existingCampaign.approval_id && (
                 <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
-                  <Button variant="contained" color="success" onClick={handleApproveCampaign} disabled={isDeciding}>
+                  <Button variant="contained" color="success" onClick={handleApproveCampaign} disabled={isDeciding || !canDecide || isOwnRequest}>
                     {isDeciding ? "Saving decision..." : "Approve & Launch"}
                   </Button>
-                  <Button variant="outlined" color="error" onClick={handleRejectCampaign} disabled={isDeciding}>
+                  <Button variant="outlined" color="error" onClick={handleRejectCampaign} disabled={isDeciding || !canDecide}>
                     Reject
                   </Button>
                 </Stack>
               )}
+              {existingCampaign.approval_status === "PENDING" && (!canDecide || isOwnRequest) && (
+                <Typography variant="caption" color="text.secondary">
+                  {!canDecide ? needsRole(["approver"]) : "You requested this campaign, so another approver must approve it."}
+                </Typography>
+              )}
               {existingCampaign.approval_status === "APPROVED" && existingCampaign.provision_status === "READY" && existingCampaign.approval_id && !approvedLaunchStarted && (
-                <Button variant="contained" color="success" sx={{ alignSelf: "flex-start", mt: 1 }} onClick={handleLaunchApprovedCampaign} disabled={isDeciding}>
+                <Button variant="contained" color="success" sx={{ alignSelf: "flex-start", mt: 1 }} onClick={handleLaunchApprovedCampaign} disabled={isDeciding || !canStartApproved}>
                   {isDeciding ? "Starting workflow..." : "Launch Approved Campaign"}
                 </Button>
               )}
@@ -632,7 +648,7 @@ export default function CampaignDashboard() {
                 <Alert severity="info" sx={{ mt: 1 }}>Launch is in progress. Campaign status will update when Workflow 2 finishes.</Alert>
               )}
               {existingCampaign.provision_status === "READY" && (existingCampaign.approval_status == null || existingCampaign.approval_status === "REJECTED") && (
-                <Button variant="outlined" sx={{ alignSelf: "flex-start", mt: 1 }} onClick={handleLaunchCampaign} disabled={isLaunching}>
+                <Button variant="outlined" sx={{ alignSelf: "flex-start", mt: 1 }} onClick={handleLaunchCampaign} disabled={isLaunching || !canLaunch}>
                   {isLaunching ? "Requesting approval..." : existingCampaign.approval_status === "REJECTED" ? "Request Approval Again" : "Request Approval"}
                 </Button>
               )}
@@ -658,6 +674,7 @@ export default function CampaignDashboard() {
           }
           onClick={handleLaunchCampaign}
           disabled={
+            !canLaunch ||
             isLoadingExisting ||
             Boolean(existingCampaignError) ||
             existingCampaign?.campaign_exists !== false ||
@@ -669,6 +686,7 @@ export default function CampaignDashboard() {
         </Button>}
         {!existingCampaign?.campaign_exists && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
           Launch starts Workflow 1, which prepares and provisions before creating an approval request.
+          {!canLaunch && <> {needsRole(["marketing"])}</>}
         </Typography>}
         {launchError && <Alert severity="error" sx={{ mt: 2 }}>{launchError}</Alert>}
         {launchResult && (

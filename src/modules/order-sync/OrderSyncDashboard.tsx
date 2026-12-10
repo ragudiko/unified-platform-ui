@@ -40,6 +40,8 @@ import {
 } from "../../services/orderSyncService";
 import { EmptyState, PanelHeader, StatCard } from "../inventory/shared";
 import { formatDateTime, formatNumber } from "../inventory/format";
+import { useAuth } from "../../app/auth/useAuth";
+import RoleHint from "../../app/auth/RoleHint";
 
 type Toast = { message: string; severity: "success" | "error" } | null;
 type PendingRetry = { kind: FailureKind; id: number; title: string; effect: string } | null;
@@ -158,6 +160,7 @@ export default function OrderSyncDashboard() {
   const [loading, setLoading] = useState(true);
   const [reloadKey, setReloadKey] = useState(0);
   const [pending, setPending] = useState<PendingRetry>(null);
+  const canRetry = useAuth().can("operations");
   const [retrying, setRetrying] = useState(false);
   const [toast, setToast] = useState<Toast>(null);
 
@@ -229,6 +232,7 @@ export default function OrderSyncDashboard() {
           Refresh
         </Button>
       </Stack>
+      <RoleHint allowed={["operations"]} action="Retrying a failed sync" />
       {loading && <LinearProgress sx={{ mb: 1 }} aria-label="Loading failures" />}
       {error && (
         <Alert severity="error" sx={{ mb: 2 }} action={<Button color="inherit" size="small" onClick={reload}>Try again</Button>}>
@@ -259,7 +263,7 @@ export default function OrderSyncDashboard() {
                         size="small"
                         variant="outlined"
                         startIcon={<ReplayOutlinedIcon />}
-                        disabled={!row.retryable}
+                        disabled={!row.retryable || !canRetry}
                         onClick={() =>
                           setPending({
                             kind: "orders",
@@ -296,6 +300,7 @@ export default function OrderSyncDashboard() {
                     size="small"
                     variant="outlined"
                     startIcon={<ReplayOutlinedIcon />}
+                    disabled={!canRetry}
                     onClick={() =>
                       setPending({
                         kind: "returns",

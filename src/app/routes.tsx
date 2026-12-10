@@ -5,6 +5,7 @@ import GroupsOutlinedIcon from "@mui/icons-material/GroupsOutlined";
 import Inventory2OutlinedIcon from "@mui/icons-material/Inventory2Outlined";
 import SyncProblemOutlinedIcon from "@mui/icons-material/SyncProblemOutlined";
 import { INVENTORY_TABS } from "../modules/inventory/tabs";
+import { ALL_ROLES, type Role } from "./auth/roles";
 import {
   CampaignDashboard,
   CustomerIntelligenceDashboard,
@@ -20,6 +21,8 @@ export interface ModuleRoute {
   element: ReactNode;
   // Sub-pages addressed as /<path>/<key> (shown in the breadcrumb).
   tabs?: readonly { key: string; label: string }[];
+  // Roles that see the module (Admin always does). Actions inside check their own roles.
+  roles: readonly Role[];
 }
 
 export interface NavSection {
@@ -32,15 +35,15 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     title: "Platform modules",
     items: [
-      { path: "inventory", label: "Inventory Operations", icon: <Inventory2OutlinedIcon />, element: <InventoryDashboard />, tabs: INVENTORY_TABS },
-      { path: "order-sync", label: "Order Sync", icon: <SyncProblemOutlinedIcon />, element: <OrderSyncDashboard /> },
-      { path: "customers", label: "Customer Intelligence", icon: <GroupsOutlinedIcon />, element: <CustomerIntelligenceDashboard /> },
-      { path: "migration", label: "Data Migration", icon: <CloudUploadOutlinedIcon />, element: <MigrationDashboard /> },
+      { path: "inventory", label: "Inventory Operations", icon: <Inventory2OutlinedIcon />, element: <InventoryDashboard />, tabs: INVENTORY_TABS, roles: ALL_ROLES },
+      { path: "order-sync", label: "Order Sync", icon: <SyncProblemOutlinedIcon />, element: <OrderSyncDashboard />, roles: ["operations", "viewer"] },
+      { path: "customers", label: "Customer Intelligence", icon: <GroupsOutlinedIcon />, element: <CustomerIntelligenceDashboard />, roles: ["marketing", "approver", "viewer"] },
+      { path: "migration", label: "Data Migration", icon: <CloudUploadOutlinedIcon />, element: <MigrationDashboard />, roles: ["admin"] },
     ],
   },
   {
     title: "Workspace",
-    items: [{ path: "campaigns", label: "Campaign Operations", icon: <CampaignIcon />, element: <CampaignDashboard /> }],
+    items: [{ path: "campaigns", label: "Campaign Operations", icon: <CampaignIcon />, element: <CampaignDashboard />, roles: ["marketing", "approver", "viewer"] }],
   },
 ];
 

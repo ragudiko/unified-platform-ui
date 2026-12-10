@@ -1,8 +1,49 @@
-import { AppBar, Avatar, Box, Breadcrumbs, IconButton, Link, Toolbar, Tooltip, Typography } from "@mui/material";
+import { useState } from "react";
+import { AppBar, Avatar, Box, Breadcrumbs, Divider, IconButton, Link, ListItemIcon, Menu, MenuItem, Toolbar, Tooltip, Typography } from "@mui/material";
+import LogoutOutlinedIcon from "@mui/icons-material/LogoutOutlined";
 import MenuOutlinedIcon from "@mui/icons-material/MenuOutlined";
 import NavigateNextIcon from "@mui/icons-material/NavigateNext";
 import { Link as RouterLink, useLocation } from "react-router-dom";
 import { describePath } from "../app/routes";
+import { useAuth } from "../app/auth/useAuth";
+import { ROLE_NAMES } from "../app/auth/roles";
+
+function initials(name: string): string {
+  const parts = name.replace(/@.*/, "").split(/[\s._-]+/).filter(Boolean);
+  return (parts.length > 1 ? parts[0][0] + parts[parts.length - 1][0] : name.slice(0, 2)).toUpperCase();
+}
+
+function UserMenu() {
+  const { user, logout } = useAuth();
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  if (!user) return null;
+  return (
+    <>
+      <Tooltip title={`${user.full_name} · account`}>
+        <IconButton onClick={(event) => setAnchor(event.currentTarget)} aria-label="Account" aria-haspopup="menu" sx={{ p: 0.5 }}>
+          <Avatar sx={{ bgcolor: "primary.light", color: "primary.dark", width: 32, height: 32, fontSize: 12, fontWeight: 600 }}>
+            {initials(user.full_name)}
+          </Avatar>
+        </IconButton>
+      </Tooltip>
+      <Menu anchorEl={anchor} open={anchor !== null} onClose={() => setAnchor(null)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "right" }} transformOrigin={{ vertical: "top", horizontal: "right" }}>
+        <Box sx={{ px: 2, py: 1, maxWidth: 280 }}>
+          <Typography variant="subtitle2" noWrap>{user.full_name}</Typography>
+          <Typography variant="caption" color="text.secondary" noWrap component="div">{user.user}</Typography>
+          <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>
+            {user.roles.map((role) => ROLE_NAMES[role]).join(" · ")}
+          </Typography>
+        </Box>
+        <Divider />
+        <MenuItem onClick={() => { setAnchor(null); void logout(); }}>
+          <ListItemIcon><LogoutOutlinedIcon fontSize="small" /></ListItemIcon>
+          Sign out
+        </MenuItem>
+      </Menu>
+    </>
+  );
+}
 
 export default function Header({ onMenuClick }: { onMenuClick: () => void }) {
   const place = describePath(useLocation().pathname);
@@ -31,7 +72,7 @@ export default function Header({ onMenuClick }: { onMenuClick: () => void }) {
             </Typography>
           </Box>
         </Box>
-        <Avatar sx={{ bgcolor: "primary.light", color: "primary.dark", width: 32, height: 32, fontSize: 12, fontWeight: 600 }}>RG</Avatar>
+        <UserMenu />
       </Toolbar>
     </AppBar>
   );
