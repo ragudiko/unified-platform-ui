@@ -227,6 +227,105 @@ export async function listInventoryEvents(params: {
   return response.data;
 }
 
+// ------------------------------------------------------------ insights
+
+export type StockStatus = "out_of_stock" | "low" | "dead" | "overstock" | "healthy";
+export type WarehouseRole = "store" | "distribution" | "sales_only";
+
+/** One item in one warehouse. Stock is current; sales cover the window ending at as_of. */
+export interface InsightLevel {
+  item_code: string;
+  item_name: string | null;
+  warehouse: string;
+  actual_qty: number;
+  stock_value: number;
+  sold_qty: number;
+  daily_velocity: number;
+  cover_days: number | null;
+  last_sale: string | null;
+  days_since_last_sale: number | null;
+  reorder_level: number | null;
+  reorder_qty: number | null;
+  max_stock: number | null;
+  lead_time_days: number | null;
+  excess_qty: number;
+  excess_value?: number;
+  suggested_order_qty: number;
+  status: StockStatus;
+  /** "network": a distribution warehouse judged on the item's sales everywhere. */
+  demand_basis: "warehouse" | "network";
+}
+
+export interface InsightWarehouse extends Record<StockStatus, number> {
+  warehouse: string;
+  role: WarehouseRole;
+  stock_units: number;
+  stock_value: number;
+  units_sold: number;
+  revenue: number;
+  dead_value: number;
+  cover_days: number | null;
+}
+
+export interface InsightItem {
+  item_code: string;
+  item_name: string | null;
+  item_group: string | null;
+  units_sold: number;
+  revenue: number;
+  stock_units: number;
+  stock_value: number;
+  warehouses: number;
+  abc: "A" | "B" | "C";
+  cover_days: number | null;
+}
+
+export interface InventoryInsights {
+  as_of: string;
+  window_days: number;
+  window_start: string;
+  dead_days: number;
+  warehouse_filter: string | null;
+  default_as_of: string | null;
+  latest_sale_date: string | null;
+  warehouse_roles: Record<string, WarehouseRole>;
+  kpis: {
+    stock_value: number;
+    stock_units: number;
+    skus_in_stock: number;
+    stock_levels: number;
+    healthy_share: number | null;
+    status_counts: Record<StockStatus, number>;
+    units_sold: number;
+    revenue: number;
+    orders: number;
+    days_of_cover: number | null;
+    dead_stock_units: number;
+    dead_stock_value: number;
+    overstock_excess_units: number;
+    overstock_excess_value: number;
+  };
+  channels: { channel: string; orders: number; units: number; revenue: number; revenue_share: number | null }[];
+  warehouses: InsightWarehouse[];
+  aging: { bucket: string; levels: number; units: number; value: number }[];
+  abc: { class: "A" | "B" | "C"; items: number; revenue: number; stock_value: number }[];
+  fast_movers: InsightItem[];
+  replenish: { total: number; rows: InsightLevel[] };
+  dead_stock: { total: number; rows: InsightLevel[] };
+  overstock: { total: number; rows: InsightLevel[] };
+}
+
+export async function getInventoryInsights(params: {
+  as_of?: string;
+  window_days?: number;
+  dead_days?: number;
+  warehouse?: string;
+  refresh?: boolean;
+}): Promise<InventoryInsights> {
+  const response = await api.get<InventoryInsights>("/api/inventory/insights", { params, timeout: 120_000 });
+  return response.data;
+}
+
 // ------------------------------------------------------------ helpers
 
 export function apiErrorMessage(cause: unknown, fallback = "The request failed. Please try again."): string {
