@@ -16,7 +16,7 @@ import { StatCard, StatusChip } from "./shared";
 import { formatDateTime, formatNumber, formatSeconds } from "./format";
 
 type TabKey = "activity" | "reconciliation" | "warehouses" | "full-sync";
-type Toast = { message: string; severity: "success" | "error" } | null;
+type Toast = { message: string; severity: "success" | "info" | "error" } | null;
 
 // NFR-P03: ERPNext stock changes reach Saleor within 60 seconds.
 const LATENCY_TARGET_SECONDS = 60;
@@ -30,7 +30,7 @@ export default function InventoryDashboard() {
   const [mapped, setMapped] = useState<{ mapped: number; unmappedWithStock: number } | null>(null);
   const [kpiLoading, setKpiLoading] = useState(true);
 
-  const notify = useCallback((message: string, severity: "success" | "error" = "success") => setToast({ message, severity }), []);
+  const notify = useCallback((message: string, severity: "success" | "info" | "error" = "success") => setToast({ message, severity }), []);
   const refresh = useCallback(() => setRefreshKey((key) => key + 1), []);
 
   useEffect(() => {

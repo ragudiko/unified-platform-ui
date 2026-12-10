@@ -179,10 +179,14 @@ export async function getReconcileRun(runId: number): Promise<ReconcileRun & { d
 // ------------------------------------------------------ item & events
 
 export interface ItemResyncResult {
-  status: string;
+  /** "updated": some stock levels were written; "unchanged": Saleor already matched; "skipped": no mapped stock. */
+  status: "updated" | "unchanged" | "skipped" | string;
   item_code: string;
   reason?: string;
-  warehouses: { erp_warehouse: string; saleor_quantity: number }[];
+  changed: number;
+  unchanged: number;
+  /** Changed warehouses first. previous_quantity is null when Saleor had no stock row there. */
+  warehouses: { erp_warehouse: string; previous_quantity: number | null; saleor_quantity: number; changed: boolean }[];
 }
 
 export async function resyncItem(itemCode: string): Promise<ItemResyncResult> {
