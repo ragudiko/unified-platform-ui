@@ -4,6 +4,12 @@ import { Link as RouterLink, Navigate, Route, Routes, useLocation } from "react-
 import Sidebar, { drawerWidth } from "../components/Sidebar";
 import Header from "../components/Header";
 import { APP_NAME, DEFAULT_PATH, MODULE_ROUTES, describePath } from "./routes";
+import { useAuth } from "./auth/useAuth";
+import LoginPage from "./auth/LoginPage";
+import ConnectionBanner from "../components/feedback/ConnectionBanner";
+import { ROLE_LABELS, type Role } from "./auth/roles";
+import PendingApprovalsProvider from "./approvals/PendingApprovalsProvider";
+import PendingApprovalsNotice from "./approvals/PendingApprovalsNotice";
 
 function NotFound() {
   return (
@@ -15,9 +21,48 @@ function NotFound() {
   );
 }
 
+function NoAccess({ label, roles }: { label: string; roles: readonly string[] }) {
+  return (
+    <Box sx={{ py: 8, textAlign: "center" }}>
+      <Typography variant="h4">No access to {label}</Typography>
+      <Typography sx={{ color: "text.secondary", mt: 1, mb: 3 }}>
+        This module needs one of these ERPNext roles: {roles.join(", ")}. Ask an administrator to add it to your user.
+      </Typography>
+      <Button component={RouterLink} to={DEFAULT_PATH} variant="contained">Go to Inventory Operations</Button>
+    </Box>
+  );
+}
+
+function Unreachable() {
+  return (
+    <Box sx={{ py: 12, px: 2, textAlign: "center" }}>
+      <Typography variant="h5">{APP_NAME} is not reachable</Typography>
+      <Typography sx={{ color: "text.secondary", mt: 1 }}>
+        The page will continue as soon as the service answers. Check your network connection.
+      </Typography>
+    </Box>
+  );
+}
+
 export default function App() {
+  const { status } = useAuth();
+  let page;
+  if (status === "checking") page = <LinearProgress aria-label="Checking your session" />;
+  else if (status === "unreachable") page = <Unreachable />;
+  else if (status === "signed_out") page = <LoginPage />;
+  else page = <Shell />;
+  return (
+    <>
+      <ConnectionBanner />
+      {page}
+    </>
+  );
+}
+
+function Shell() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const { pathname } = useLocation();
+  const { can } = useAuth();
 
   useEffect(() => {
     const place = describePath(pathname);
@@ -26,16 +71,22 @@ export default function App() {
   }, [pathname]);
 
   return (
+    <PendingApprovalsProvider>
     <Box sx={{ display: "flex", minHeight: "100vh", bgcolor: "background.default" }}>
       <Sidebar mobileOpen={mobileNavOpen} onClose={() => setMobileNavOpen(false)} />
       <Box sx={{ flexGrow: 1, width: { xs: "100%", md: `calc(100% - ${drawerWidth}px)` }, minWidth: 0, display: "flex", flexDirection: "column" }}>
         <Header onMenuClick={() => setMobileNavOpen(true)} />
         <Box component="main" sx={{ flexGrow: 1, p: { xs: 1.5, sm: 2, lg: 3 }, width: "100%", maxWidth: 1600, mx: "auto" }}>
+          <PendingApprovalsNotice />
           <Suspense fallback={<LinearProgress aria-label="Loading module" />}>
           <Routes>
             <Route path="/" element={<Navigate to={DEFAULT_PATH} replace />} />
             {MODULE_ROUTES.map((route) => (
-              <Route key={route.path} path={route.tabs ? `/${route.path}/:tab?` : `/${route.path}`} element={route.element} />
+              <Route
+                key={route.path}
+                path={route.tabs ? `/${route.path}/:tab?` : `/${route.path}`}
+                element={can(...route.roles) ? route.element : <NoAccess label={route.label} roles={[...new Set<Role>(["admin", ...route.roles])].map((role) => ROLE_LABELS[role])} />}
+              />
             ))}
             <Route path="*" element={<NotFound />} />
           </Routes>
@@ -46,5 +97,6 @@ export default function App() {
         </Box>
       </Box>
     </Box>
+    </PendingApprovalsProvider>
   );
 }

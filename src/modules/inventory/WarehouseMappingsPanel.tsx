@@ -38,6 +38,8 @@ import {
 } from "../../services/inventoryService";
 import { EmptyState, PanelHeader } from "./shared";
 import { formatNumber } from "./format";
+import { useAuth } from "../../app/auth/useAuth";
+import RoleHint from "../../app/auth/RoleHint";
 
 export default function WarehouseMappingsPanel({ onNotify }: { onNotify: (message: string, severity?: "success" | "error") => void }) {
   const [overview, setOverview] = useState<WarehouseOverview | null>(null);
@@ -45,6 +47,7 @@ export default function WarehouseMappingsPanel({ onNotify }: { onNotify: (messag
   const [reloadKey, setReloadKey] = useState(0);
   const [busyRow, setBusyRow] = useState<string | null>(null);
   const [applying, setApplying] = useState(false);
+  const canEdit = useAuth().can("admin");
   const [unmapTarget, setUnmapTarget] = useState<ErpWarehouseRow | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -133,13 +136,14 @@ export default function WarehouseMappingsPanel({ onNotify }: { onNotify: (messag
                 variant="contained"
                 startIcon={applying ? <CircularProgress size={16} color="inherit" /> : <AutoFixHighOutlinedIcon />}
                 onClick={() => void handleApplySuggestions()}
-                disabled={applying || loading || suggestions.length === 0}
+                disabled={applying || loading || suggestions.length === 0 || !canEdit}
               >
                 Map {suggestions.length || ""} matching
               </Button>
             </>
           }
         />
+        <RoleHint allowed={["admin"]} action="Changing warehouse mappings" />
 
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
         {overview && overview.unmapped_with_stock.length > 0 && (
@@ -181,7 +185,7 @@ export default function WarehouseMappingsPanel({ onNotify }: { onNotify: (messag
                           fullWidth
                           displayEmpty
                           value={selected}
-                          disabled={busy}
+                          disabled={busy || !canEdit}
                           onChange={(event) => {
                             if (event.target.value && event.target.value !== selected) void handleMap(row, event.target.value);
                           }}
@@ -223,7 +227,7 @@ export default function WarehouseMappingsPanel({ onNotify }: { onNotify: (messag
                         {row.mapping && (
                           <Tooltip title="Remove mapping">
                             <span>
-                              <IconButton size="small" onClick={() => setUnmapTarget(row)} disabled={busy} aria-label={`Remove mapping for ${row.erp_warehouse_id}`}>
+                              <IconButton size="small" onClick={() => setUnmapTarget(row)} disabled={busy || !canEdit} aria-label={`Remove mapping for ${row.erp_warehouse_id}`}>
                                 <LinkOffOutlinedIcon fontSize="small" />
                               </IconButton>
                             </span>

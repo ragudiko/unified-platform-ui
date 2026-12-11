@@ -26,6 +26,8 @@ import {
 import NotSyncedItemsCard from "./NotSyncedItemsCard";
 import { PanelHeader, StatCard, StatusChip } from "./shared";
 import { formatNumber } from "./format";
+import { useAuth } from "../../app/auth/useAuth";
+import RoleHint from "../../app/auth/RoleHint";
 
 export default function SnapshotSyncPanel({ onChanged }: { onChanged: () => void }) {
   const [preview, setPreview] = useState<InventorySnapshotPreview | null>(null);
@@ -33,6 +35,7 @@ export default function SnapshotSyncPanel({ onChanged }: { onChanged: () => void
   const [syncResult, setSyncResult] = useState<InventorySnapshotSyncResult | null>(null);
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const canSync = useAuth().can("operations");
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -87,13 +90,14 @@ export default function SnapshotSyncPanel({ onChanged }: { onChanged: () => void
                   variant="contained"
                   startIcon={syncing ? <CircularProgress size={16} color="inherit" /> : <SyncOutlinedIcon />}
                   onClick={() => setConfirmOpen(true)}
-                  disabled={!preview || loadingPreview || syncing}
+                  disabled={!preview || loadingPreview || syncing || !canSync}
                 >
                   {syncing ? "Syncing…" : "Sync to Saleor"}
                 </Button>
               </>
             }
           />
+          <RoleHint allowed={["operations"]} action="A full sync to Saleor" />
           {preview && (
             <>
               <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ flexWrap: "wrap", rowGap: 1.5 }}>

@@ -29,6 +29,7 @@ import {
 } from "../../services/inventoryService";
 import { EmptyState, PanelHeader, StatusChip } from "./shared";
 import { formatDateTime, formatNumber, formatSeconds } from "./format";
+import { useAuth } from "../../app/auth/useAuth";
 
 const SOURCE_LABELS: Record<string, string> = {
   webhook: "ERPNext stock change",
@@ -46,6 +47,7 @@ export default function SyncActivityPanel({ onNotify, refreshKey }: {
 }) {
   const [data, setData] = useState<InventoryEventsResponse | null>(null);
   const [status, setStatus] = useState("ALL");
+  const canResync = useAuth().can("operations");
   const [itemFilter, setItemFilter] = useState("");
   const [loading, setLoading] = useState(true);
   const [reloadKey, setReloadKey] = useState(0);
@@ -118,7 +120,7 @@ export default function SyncActivityPanel({ onNotify, refreshKey }: {
               variant="contained"
               startIcon={resyncing ? <CircularProgress size={16} color="inherit" /> : <SyncOutlinedIcon />}
               onClick={() => void handleResync(resyncCode)}
-              disabled={resyncing || !resyncCode.trim()}
+              disabled={resyncing || !resyncCode.trim() || !canResync}
             >
               Resync item
             </Button>
@@ -198,7 +200,7 @@ export default function SyncActivityPanel({ onNotify, refreshKey }: {
                       </TableCell>
                       <TableCell align="right">
                         {event.status === "FAILED" && (
-                          <Button size="small" onClick={() => void handleResync(event.item_code)} disabled={resyncing}>
+                          <Button size="small" onClick={() => void handleResync(event.item_code)} disabled={resyncing || !canResync}>
                             Resync
                           </Button>
                         )}
