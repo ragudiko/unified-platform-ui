@@ -30,6 +30,7 @@ import {
   getInventoryInsights,
   type InsightItem,
   type InsightLevel,
+  type InsightWarehouse,
   type InventoryInsights,
   type StockStatus,
   type WarehouseRole,
@@ -37,6 +38,8 @@ import {
 import { EmptyState, PanelHeader, StatCard } from "./shared";
 import { formatCompactCurrency, formatCurrency, formatDate, formatNumber, formatPercent } from "./format";
 import { chartColors } from "../../app/theme";
+import SortableCell from "../../components/table/SortableCell";
+import { useSort, type SortColumns, type Sorter } from "../../components/table/useSort";
 
 // Health colours, in the stacked-bar order (validated: adjacent pairs stay apart for
 // colour-blind readers). Dead stock is a deliberate neutral grey. Every segment is
@@ -64,6 +67,51 @@ const WINDOWS = [30, 90, 180, 365];
 const DEAD_DAYS = [90, 180, 365];
 
 type ListKey = "replenish" | "dead" | "overstock" | "fast";
+
+// Sorting. The lists keep the service's ranking until a column is clicked.
+const WAREHOUSE_SORT: SortColumns<InsightWarehouse, "warehouse" | "value" | "units" | "sold" | "cover" | "dead"> = {
+  warehouse: { value: (w) => w.warehouse },
+  value: { value: (w) => (w.role === "sales_only" ? null : w.stock_value), first: "desc" },
+  units: { value: (w) => (w.role === "sales_only" ? null : w.stock_units), first: "desc" },
+  sold: { value: (w) => (w.role === "distribution" ? null : w.units_sold), first: "desc" },
+  cover: { value: (w) => w.cover_days },
+  dead: { value: (w) => w.dead_value || null, first: "desc" },
+};
+
+type LevelColumn =
+  | "item" | "warehouse" | "status" | "on_hand" | "reorder" | "sold" | "cover" | "suggested"
+  | "last_sale" | "value" | "max" | "excess" | "excess_value";
+
+const STATUS_RANK: Partial<Record<StockStatus, number>> = { out_of_stock: 0, low: 1 };
+
+const LEVEL_SORT: SortColumns<InsightLevel, LevelColumn> = {
+  item: { value: (r) => r.item_code },
+  warehouse: { value: (r) => r.warehouse },
+  status: { value: (r) => STATUS_RANK[r.status] ?? 9 },
+  on_hand: { value: (r) => r.actual_qty, first: "desc" },
+  reorder: { value: (r) => r.reorder_level, first: "desc" },
+  sold: { value: (r) => r.sold_qty, first: "desc" },
+  cover: { value: (r) => r.cover_days },
+  suggested: { value: (r) => r.suggested_order_qty || null, first: "desc" },
+  // Never sold counts as the longest time since a sale.
+  last_sale: { value: (r) => (r.last_sale ? r.days_since_last_sale : 1e9), first: "desc" },
+  value: { value: (r) => r.stock_value, first: "desc" },
+  max: { value: (r) => r.max_stock, first: "desc" },
+  excess: { value: (r) => r.excess_qty, first: "desc" },
+  excess_value: { value: (r) => r.excess_value ?? 0, first: "desc" },
+};
+
+type FastColumn = "item" | "group" | "abc" | "sold" | "revenue" | "on_hand" | "cover";
+
+const FAST_SORT: SortColumns<InsightItem, FastColumn> = {
+  item: { value: (r) => r.item_code },
+  group: { value: (r) => r.item_group },
+  abc: { value: (r) => r.abc },
+  sold: { value: (r) => r.units_sold, first: "desc" },
+  revenue: { value: (r) => r.revenue, first: "desc" },
+  on_hand: { value: (r) => r.stock_units, first: "desc" },
+  cover: { value: (r) => r.cover_days },
+};
 
 export default function InsightsPanel() {
   const [asOf, setAsOf] = useState<string>("");
@@ -324,6 +372,7 @@ function WarehouseTable({ data, selected, onSelect }: {
   selected: string;
   onSelect: (warehouse: string) => void;
 }) {
+  const sorter = useSort(data.warehouses, WAREHOUSE_SORT);
   return (
     <Card>
       <CardContent>
@@ -336,17 +385,17 @@ function WarehouseTable({ data, selected, onSelect }: {
           <Table size="small">
             <TableHead>
               <TableRow>
-                <TableCell>Warehouse</TableCell>
-                <TableCell align="right">Stock value</TableCell>
-                <TableCell align="right">Units</TableCell>
-                <TableCell align="right">Sold ({data.window_days} d)</TableCell>
-                <TableCell align="right">Days of cover</TableCell>
+                <SortableCell sorter={sorter} column="warehouse">Warehouse</SortableCell>
+                <SortableCell sorter={sorter} column="value" align="right">Stock value</SortableCell>
+                <SortableCell sorter={sorter} column="units" align="right">Units</SortableCell>
+                <SortableCell sorter={sorter} column="sold" align="right">Sold ({data.window_days} d)</SortableCell>
+                <SortableCell sorter={sorter} column="cover" align="right">Days of cover</SortableCell>
                 <TableCell sx={{ minWidth: 200 }}>Health</TableCell>
-                <TableCell align="right">Dead stock</TableCell>
+                <SortableCell sorter={sorter} column="dead" align="right">Dead stock</SortableCell>
               </TableRow>
             </TableHead>
             <TableBody>
-              {data.warehouses.map((w) => {
+              {sorter.sorted.map((w) => {
                 const levels = STATUS_META.reduce((sum, s) => sum + w[s.key], 0);
                 const selectable = w.role !== "sales_only";
                 return (
@@ -498,11 +547,15 @@ function ListsCard({ data, warehouses, warehouse, onWarehouse }: {
   const source = { replenish: data.replenish, dead: data.dead_stock, overstock: data.overstock };
 
   const fastRows = data.fast_movers.filter((r) => match(`${r.item_code} ${r.item_name ?? ""} ${r.item_group ?? ""}`));
-  const rows: (InsightLevel | InsightItem)[] = list === "fast" ? fastRows : levelRows(source[list].rows);
+  const toFirstPage = () => setPage(0);
+  const levelSort = useSort(list === "fast" ? [] : levelRows(source[list].rows), LEVEL_SORT, { onChange: toFirstPage });
+  const fastSort = useSort(fastRows, FAST_SORT, { onChange: toFirstPage });
+  const rows: (InsightLevel | InsightItem)[] = list === "fast" ? fastSort.sorted : levelSort.sorted;
   const total = list === "fast" ? data.fast_movers.length : source[list].total;
   const shown = list === "fast" ? data.fast_movers.length : source[list].rows.length;
 
-  const changeList = (next: ListKey) => { setList(next); setPage(0); };
+  // Each list has its own columns: back to its own ranking.
+  const changeList = (next: ListKey) => { setList(next); setPage(0); levelSort.reset(); };
 
   return (
     <Card>
@@ -543,9 +596,9 @@ function ListsCard({ data, warehouses, warehouse, onWarehouse }: {
           <>
             <TableContainer sx={{ mt: 1 }}>
               {list === "fast" ? (
-                <FastMoversTable rows={(rows as InsightItem[]).slice(page * ROWS_PER_PAGE, (page + 1) * ROWS_PER_PAGE)} windowDays={data.window_days} />
+                <FastMoversTable rows={(rows as InsightItem[]).slice(page * ROWS_PER_PAGE, (page + 1) * ROWS_PER_PAGE)} windowDays={data.window_days} sorter={fastSort} />
               ) : (
-                <LevelsTable list={list} rows={(rows as InsightLevel[]).slice(page * ROWS_PER_PAGE, (page + 1) * ROWS_PER_PAGE)} windowDays={data.window_days} />
+                <LevelsTable list={list} rows={(rows as InsightLevel[]).slice(page * ROWS_PER_PAGE, (page + 1) * ROWS_PER_PAGE)} windowDays={data.window_days} sorter={levelSort} />
               )}
             </TableContainer>
             <TablePagination
@@ -578,24 +631,32 @@ const LIST_HELP: Record<ListKey, (data: InventoryInsights) => string> = {
   fast: (data) => `Items by units sold across all channels in the last ${data.window_days} days.`,
 };
 
-function LevelsTable({ list, rows, windowDays }: { list: Exclude<ListKey, "fast">; rows: InsightLevel[]; windowDays: number }) {
+function LevelsTable({ list, rows, windowDays, sorter }: {
+  list: Exclude<ListKey, "fast">;
+  rows: InsightLevel[];
+  windowDays: number;
+  sorter: Sorter<LevelColumn>;
+}) {
+  const head = (column: LevelColumn, label: ReactNode, align?: "right") => (
+    <SortableCell sorter={sorter} column={column} align={align}>{label}</SortableCell>
+  );
   return (
     <Table size="small">
       <TableHead>
         <TableRow>
-          <TableCell>Item</TableCell>
-          <TableCell>Warehouse</TableCell>
-          {list === "replenish" && <TableCell>Status</TableCell>}
-          <TableCell align="right">On hand</TableCell>
-          {list === "replenish" && <TableCell align="right">Reorder level</TableCell>}
-          <TableCell align="right">Sold ({windowDays} d)</TableCell>
-          {list === "replenish" && <TableCell align="right">Days of cover</TableCell>}
-          {list === "replenish" && <TableCell align="right">Suggested order</TableCell>}
-          {list === "dead" && <TableCell>Last sale</TableCell>}
-          {list === "dead" && <TableCell align="right">Value</TableCell>}
-          {list === "overstock" && <TableCell align="right">Max level</TableCell>}
-          {list === "overstock" && <TableCell align="right">Excess</TableCell>}
-          {list === "overstock" && <TableCell align="right">Excess value</TableCell>}
+          {head("item", "Item")}
+          {head("warehouse", "Warehouse")}
+          {list === "replenish" && head("status", "Status")}
+          {head("on_hand", "On hand", "right")}
+          {list === "replenish" && head("reorder", "Reorder level", "right")}
+          {head("sold", <>Sold ({windowDays} d)</>, "right")}
+          {list === "replenish" && head("cover", "Days of cover", "right")}
+          {list === "replenish" && head("suggested", "Suggested order", "right")}
+          {list === "dead" && head("last_sale", "Last sale")}
+          {list === "dead" && head("value", "Value", "right")}
+          {list === "overstock" && head("max", "Max level", "right")}
+          {list === "overstock" && head("excess", "Excess", "right")}
+          {list === "overstock" && head("excess_value", "Excess value", "right")}
         </TableRow>
       </TableHead>
       <TableBody>
@@ -636,18 +697,18 @@ function LevelsTable({ list, rows, windowDays }: { list: Exclude<ListKey, "fast"
   );
 }
 
-function FastMoversTable({ rows, windowDays }: { rows: InsightItem[]; windowDays: number }) {
+function FastMoversTable({ rows, windowDays, sorter }: { rows: InsightItem[]; windowDays: number; sorter: Sorter<FastColumn> }) {
   return (
     <Table size="small">
       <TableHead>
         <TableRow>
-          <TableCell>Item</TableCell>
-          <TableCell>Group</TableCell>
-          <TableCell align="center">ABC</TableCell>
-          <TableCell align="right">Sold ({windowDays} d)</TableCell>
-          <TableCell align="right">Revenue</TableCell>
-          <TableCell align="right">On hand</TableCell>
-          <TableCell align="right">Days of cover</TableCell>
+          <SortableCell sorter={sorter} column="item">Item</SortableCell>
+          <SortableCell sorter={sorter} column="group">Group</SortableCell>
+          <SortableCell sorter={sorter} column="abc" align="center">ABC</SortableCell>
+          <SortableCell sorter={sorter} column="sold" align="right">Sold ({windowDays} d)</SortableCell>
+          <SortableCell sorter={sorter} column="revenue" align="right">Revenue</SortableCell>
+          <SortableCell sorter={sorter} column="on_hand" align="right">On hand</SortableCell>
+          <SortableCell sorter={sorter} column="cover" align="right">Days of cover</SortableCell>
         </TableRow>
       </TableHead>
       <TableBody>

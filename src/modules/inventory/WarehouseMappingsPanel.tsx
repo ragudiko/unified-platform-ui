@@ -40,6 +40,24 @@ import { EmptyState, PanelHeader } from "./shared";
 import { formatNumber } from "./format";
 import { useAuth } from "../../app/auth/useAuth";
 import RoleHint from "../../app/auth/RoleHint";
+import SortableCell from "../../components/table/SortableCell";
+import { useSort, type SortColumns } from "../../components/table/useSort";
+
+const NO_WAREHOUSES: ErpWarehouseRow[] = [];
+
+function mappingState(row: ErpWarehouseRow): string {
+  if (row.mapping?.saleor_warehouse_missing) return "Saleor warehouse missing";
+  if (row.mapping) return "Mapped";
+  if (row.suggested_saleor_warehouse) return "Suggested";
+  return "Not synced";
+}
+
+const WAREHOUSE_SORT: SortColumns<ErpWarehouseRow, "erpnext" | "items" | "saleor" | "status"> = {
+  erpnext: { value: (row) => row.erp_warehouse_id },
+  items: { value: (row) => row.stocked_item_count, first: "desc" },
+  saleor: { value: (row) => row.mapping?.saleor_warehouse_name ?? null },
+  status: { value: mappingState },
+};
 
 export default function WarehouseMappingsPanel({ onNotify }: { onNotify: (message: string, severity?: "success" | "error") => void }) {
   const [overview, setOverview] = useState<WarehouseOverview | null>(null);
@@ -50,6 +68,8 @@ export default function WarehouseMappingsPanel({ onNotify }: { onNotify: (messag
   const canEdit = useAuth().can("admin");
   const [unmapTarget, setUnmapTarget] = useState<ErpWarehouseRow | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const sorter = useSort(overview?.erp_warehouses ?? NO_WAREHOUSES, WAREHOUSE_SORT);
 
   useEffect(() => {
     let cancelled = false;
@@ -161,15 +181,15 @@ export default function WarehouseMappingsPanel({ onNotify }: { onNotify: (messag
             <Table size="small">
               <TableHead>
                 <TableRow>
-                  <TableCell>ERPNext warehouse</TableCell>
-                  <TableCell align="right">Items in stock</TableCell>
-                  <TableCell sx={{ minWidth: 260 }}>Saleor warehouse</TableCell>
-                  <TableCell>Status</TableCell>
+                  <SortableCell sorter={sorter} column="erpnext">ERPNext warehouse</SortableCell>
+                  <SortableCell sorter={sorter} column="items" align="right">Items in stock</SortableCell>
+                  <SortableCell sorter={sorter} column="saleor" sx={{ minWidth: 260 }}>Saleor warehouse</SortableCell>
+                  <SortableCell sorter={sorter} column="status">Status</SortableCell>
                   <TableCell align="right" />
                 </TableRow>
               </TableHead>
               <TableBody>
-                {overview.erp_warehouses.map((row) => {
+                {sorter.sorted.map((row) => {
                   const busy = busyRow === row.erp_warehouse_id;
                   const selected = row.mapping?.saleor_warehouse_id ?? "";
                   return (

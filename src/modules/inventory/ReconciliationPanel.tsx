@@ -30,6 +30,7 @@ import {
   getReconcileRun,
   listReconcileRuns,
   runReconciliation,
+  type MismatchDetail,
   type ReconcileRun,
   type ReconciliationSummary,
 } from "../../services/inventoryService";
@@ -37,6 +38,18 @@ import { EmptyState, PanelHeader, StatCard, StatusChip } from "./shared";
 import { formatDateTime, formatNumber } from "./format";
 import { useAuth } from "../../app/auth/useAuth";
 import RoleHint from "../../app/auth/RoleHint";
+import SortableCell from "../../components/table/SortableCell";
+import { useSort, type SortColumns } from "../../components/table/useSort";
+
+const MISMATCH_SORT: SortColumns<MismatchDetail, "sku" | "warehouse" | "erpnext" | "saleor" | "difference" | "repaired"> = {
+  sku: { value: (row) => row.item_code },
+  warehouse: { value: (row) => row.erp_warehouse },
+  erpnext: { value: (row) => row.expected_quantity, first: "desc" },
+  saleor: { value: (row) => row.saleor_quantity, first: "desc" },
+  // By size, either way: the biggest gaps first.
+  difference: { value: (row) => (row.saleor_quantity === null ? null : Math.abs(row.expected_quantity - row.saleor_quantity)), first: "desc" },
+  repaired: { value: (row) => row.repaired, first: "desc" },
+};
 
 export default function ReconciliationPanel({ onNotify, onChanged }: {
   onNotify: (message: string, severity?: "success" | "error") => void;
@@ -101,6 +114,7 @@ export default function ReconciliationPanel({ onNotify, onChanged }: {
     const all = details?.mismatch_details ?? [];
     return term ? all.filter((r) => `${r.item_code} ${r.erp_warehouse}`.toLowerCase().includes(term)) : all;
   }, [details, filter]);
+  const sorter = useSort(rows, MISMATCH_SORT, { onChange: () => setPage(0) });
   const rowsPerPage = 15;
   const drift = (details?.quantity_mismatched ?? 0) + (details?.missing_stock_entries ?? 0);
 
@@ -200,16 +214,16 @@ export default function ReconciliationPanel({ onNotify, onChanged }: {
                     <Table size="small">
                       <TableHead>
                         <TableRow>
-                          <TableCell>SKU</TableCell>
-                          <TableCell>ERPNext warehouse</TableCell>
-                          <TableCell align="right">ERPNext says</TableCell>
-                          <TableCell align="right">Saleor had</TableCell>
-                          <TableCell align="right">Difference</TableCell>
-                          <TableCell>In this run</TableCell>
+                          <SortableCell sorter={sorter} column="sku">SKU</SortableCell>
+                          <SortableCell sorter={sorter} column="warehouse">ERPNext warehouse</SortableCell>
+                          <SortableCell sorter={sorter} column="erpnext" align="right">ERPNext says</SortableCell>
+                          <SortableCell sorter={sorter} column="saleor" align="right">Saleor had</SortableCell>
+                          <SortableCell sorter={sorter} column="difference" align="right">Difference</SortableCell>
+                          <SortableCell sorter={sorter} column="repaired">In this run</SortableCell>
                         </TableRow>
                       </TableHead>
                       <TableBody>
-                        {rows.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage).map((row) => (
+                        {sorter.sorted.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage).map((row) => (
                           <TableRow key={`${row.item_code}-${row.erp_warehouse}`} hover>
                             <TableCell sx={{ fontFamily: "monospace" }}>{row.item_code}</TableCell>
                             <TableCell>{row.erp_warehouse}</TableCell>
