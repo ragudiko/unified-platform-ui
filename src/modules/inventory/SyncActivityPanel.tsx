@@ -13,6 +13,7 @@ import {
   TableCell,
   TableContainer,
   TableHead,
+  TablePagination,
   TableRow,
   TextField,
   Tooltip,
@@ -30,6 +31,25 @@ import {
 import { EmptyState, PanelHeader, StatusChip } from "./shared";
 import { formatDateTime, formatNumber, formatSeconds } from "./format";
 import { useAuth } from "../../app/auth/useAuth";
+import SortableCell from "../../components/table/SortableCell";
+import { useSortState, type SortDirection, type SortState } from "../../components/table/useSort";
+
+type EventColumn = "when" | "status" | "source" | "sku" | "warehouse" | "quantity" | "latency";
+
+const NEWEST_FIRST: SortState<EventColumn> = { key: "when", direction: "desc" };
+const PAGE_SIZES = [25, 50, 100];
+
+// The server sorts and pages the events (GET /api/inventory/events); this only
+// says which way each column's first click goes.
+const EVENT_SORT: Record<EventColumn, { first?: SortDirection }> = {
+  when: { first: "desc" },
+  status: {},
+  source: {},
+  sku: {},
+  warehouse: {},
+  quantity: { first: "desc" },
+  latency: { first: "desc" },
+};
 
 const SOURCE_LABELS: Record<string, string> = {
   webhook: "ERPNext stock change",
@@ -55,6 +75,16 @@ export default function SyncActivityPanel({ onNotify, refreshKey }: {
   const [resyncCode, setResyncCode] = useState("");
   const [resyncing, setResyncing] = useState(false);
   const [resyncResult, setResyncResult] = useState<ItemResyncResult | null>(null);
+  const [page, setPage] = useState(0);
+  const [rowsPerPage, setRowsPerPage] = useState(PAGE_SIZES[0]);
+
+  // A new filter, sort or page size starts again from the first page.
+  const restart = () => {
+    setLoading(true);
+    setPage(0);
+  };
+  const sorter = useSortState(EVENT_SORT, { initial: NEWEST_FIRST, onChange: restart });
+  const sort = sorter.sort ?? NEWEST_FIRST;
 
   // refreshKey (parent) and reloadKey (this panel) trigger a reload.
   useEffect(() => {
@@ -62,13 +92,21 @@ export default function SyncActivityPanel({ onNotify, refreshKey }: {
     listInventoryEvents({
       status: status === "ALL" ? undefined : status,
       item_code: itemFilter.trim() || undefined,
-      limit: 200,
+      limit: rowsPerPage,
+      offset: page * rowsPerPage,
+      sort: sort.key,
+      direction: sort.direction,
     })
       .then((result) => { if (!cancelled) { setData(result); setError(null); } })
       .catch((cause: unknown) => { if (!cancelled) setError(apiErrorMessage(cause)); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [status, itemFilter, refreshKey, reloadKey]);
+  }, [status, itemFilter, page, rowsPerPage, sort.key, sort.direction, refreshKey, reloadKey]);
+
+  const changeStatus = (value: string) => {
+    setStatus(value);
+    restart();
+  };
 
   const reload = () => {
     setLoading(true);
@@ -143,38 +181,38 @@ export default function SyncActivityPanel({ onNotify, refreshKey }: {
             }
           />
           <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ mb: 2 }}>
-            <TextField select size="small" label="Status" value={status} onChange={(e) => setStatus(e.target.value)} sx={{ minWidth: 160 }}>
+            <TextField select size="small" label="Status" value={status} onChange={(e) => changeStatus(e.target.value)} sx={{ minWidth: 160 }}>
               <MenuItem value="ALL">All</MenuItem>
               <MenuItem value="FAILED">Failed</MenuItem>
               <MenuItem value="SYNCED">Synced</MenuItem>
               <MenuItem value="SKIPPED">Skipped</MenuItem>
             </TextField>
-            <TextField size="small" label="SKU" value={itemFilter} onChange={(e) => setItemFilter(e.target.value)} sx={{ minWidth: 220 }} />
+            <TextField size="small" label="SKU" value={itemFilter} onChange={(e) => { setItemFilter(e.target.value); restart(); }} sx={{ minWidth: 220 }} />
           </Stack>
           {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
           {status !== "FAILED" && (data?.last_24h.counts.FAILED ?? 0) > 0 && (
             <Alert
               severity="warning"
               sx={{ mb: 2 }}
-              action={<Button color="inherit" size="small" onClick={() => setStatus("FAILED")}>Show failures</Button>}
+              action={<Button color="inherit" size="small" onClick={() => changeStatus("FAILED")}>Show failures</Button>}
             >
               {formatNumber(data?.last_24h.counts.FAILED ?? 0)} stock syncs failed in the last 24 hours.
             </Alert>
           )}
-          {data && data.events.length === 0 ? (
+          {data && data.total === 0 ? (
             <EmptyState>{status === "FAILED" ? "No failed stock syncs. ERPNext and Saleor are in step." : "No sync events match these filters."}</EmptyState>
           ) : data ? (
-            <TableContainer>
+            <TableContainer sx={{ opacity: loading ? 0.6 : 1, transition: "opacity 0.2s" }}>
               <Table size="small">
                 <TableHead>
                   <TableRow>
-                    <TableCell>When</TableCell>
-                    <TableCell>Status</TableCell>
-                    <TableCell>Source</TableCell>
-                    <TableCell>SKU</TableCell>
-                    <TableCell>ERPNext warehouse</TableCell>
-                    <TableCell align="right">Saleor qty</TableCell>
-                    <TableCell align="right">Latency</TableCell>
+                    <SortableCell sorter={sorter} column="when">When</SortableCell>
+                    <SortableCell sorter={sorter} column="status">Status</SortableCell>
+                    <SortableCell sorter={sorter} column="source">Source</SortableCell>
+                    <SortableCell sorter={sorter} column="sku">SKU</SortableCell>
+                    <SortableCell sorter={sorter} column="warehouse">ERPNext warehouse</SortableCell>
+                    <SortableCell sorter={sorter} column="quantity" align="right">Saleor qty</SortableCell>
+                    <SortableCell sorter={sorter} column="latency" align="right">Latency</SortableCell>
                     <TableCell>Detail</TableCell>
                     <TableCell />
                   </TableRow>
@@ -209,6 +247,15 @@ export default function SyncActivityPanel({ onNotify, refreshKey }: {
                   ))}
                 </TableBody>
               </Table>
+              <TablePagination
+                component="div"
+                count={data.total}
+                page={page}
+                onPageChange={(_, next: number) => { setLoading(true); setPage(next); }}
+                rowsPerPage={rowsPerPage}
+                rowsPerPageOptions={PAGE_SIZES}
+                onRowsPerPageChange={(e) => { setRowsPerPage(Number(e.target.value)); restart(); }}
+              />
             </TableContainer>
           ) : (
             <Stack sx={{ alignItems: "center", py: 5 }}><CircularProgress size={28} /></Stack>

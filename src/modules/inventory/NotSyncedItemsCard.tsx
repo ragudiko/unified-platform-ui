@@ -21,8 +21,17 @@ import ContentCopyOutlinedIcon from "@mui/icons-material/ContentCopyOutlined";
 import type { NotSyncedItem } from "../../services/inventoryService";
 import { EmptyState } from "./shared";
 import { formatNumber } from "./format";
+import SortableCell from "../../components/table/SortableCell";
+import { useSort, type SortColumns } from "../../components/table/useSort";
 
 const ROWS_PER_PAGE = 10;
+
+const NOT_SYNCED_SORT: SortColumns<NotSyncedItem, "sku" | "reason" | "warehouses" | "sellable"> = {
+  sku: { value: (row) => row.item_code },
+  reason: { value: (row) => (REASONS[row.reason] ?? REASONS.failed).label },
+  warehouses: { value: (row) => row.stock_levels, first: "desc" },
+  sellable: { value: (row) => row.sellable_quantity, first: "desc" },
+};
 
 const REASONS: Record<string, { label: string; color: "warning" | "error" }> = {
   not_in_saleor: { label: "Not in Saleor", color: "warning" },
@@ -39,6 +48,8 @@ export default function NotSyncedItemsCard({ items }: { items: NotSyncedItem[] }
     const needle = filter.trim().toLowerCase();
     return needle ? items.filter((i) => i.item_code.toLowerCase().includes(needle)) : items;
   }, [items, filter]);
+  // Default: the order the sync reported them in (most sellable stock first).
+  const sorter = useSort(rows, NOT_SYNCED_SORT, { onChange: () => setPage(0) });
 
   const copySkus = async () => {
     await navigator.clipboard.writeText(items.map((i) => i.item_code).join("\n"));
@@ -73,15 +84,15 @@ export default function NotSyncedItemsCard({ items }: { items: NotSyncedItem[] }
               <Table size="small">
                 <TableHead>
                   <TableRow>
-                    <TableCell>SKU</TableCell>
-                    <TableCell>Reason</TableCell>
-                    <TableCell align="right">Warehouses</TableCell>
-                    <TableCell align="right">Sellable units in ERPNext</TableCell>
+                    <SortableCell sorter={sorter} column="sku">SKU</SortableCell>
+                    <SortableCell sorter={sorter} column="reason">Reason</SortableCell>
+                    <SortableCell sorter={sorter} column="warehouses" align="right">Warehouses</SortableCell>
+                    <SortableCell sorter={sorter} column="sellable" align="right">Sellable units in ERPNext</SortableCell>
                     <TableCell>Details</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {rows.slice(page * ROWS_PER_PAGE, (page + 1) * ROWS_PER_PAGE).map((row) => {
+                  {sorter.sorted.slice(page * ROWS_PER_PAGE, (page + 1) * ROWS_PER_PAGE).map((row) => {
                     const reason = REASONS[row.reason] ?? REASONS.failed;
                     return (
                       <TableRow key={row.item_code} hover>

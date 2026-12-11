@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import {
   Alert,
@@ -42,6 +42,8 @@ import { EmptyState, PanelHeader, StatCard } from "../inventory/shared";
 import { formatDateTime, formatNumber } from "../inventory/format";
 import { useAuth } from "../../app/auth/useAuth";
 import RoleHint from "../../app/auth/RoleHint";
+import SortableCell from "../../components/table/SortableCell";
+import { useSort, type SortColumns, type SortDirection, type SortValue } from "../../components/table/useSort";
 
 type Toast = { message: string; severity: "success" | "error" } | null;
 type PendingRetry = { kind: FailureKind; id: number; title: string; effect: string } | null;
@@ -64,6 +66,37 @@ const RETURN_STATUS_LABEL: Record<string, string> = {
 };
 
 const ROWS_PER_PAGE = 10;
+
+interface FailureColumn<T> {
+  label: string;
+  /** Sortable when given. */
+  sort?: (row: T) => SortValue;
+  first?: SortDirection;
+  align?: "right";
+}
+
+// "Needs attention" before "Retrying automatically".
+const attentionFirst = (row: { auto_retry: boolean }) => (row.auto_retry ? 1 : 0);
+
+const ORDER_COLUMNS: FailureColumn<FailedOrderSync>[] = [
+  { label: "Saleor order", sort: (row) => row.saleor_order_number },
+  { label: "Event", sort: (row) => EVENT_LABEL[row.event_type] ?? row.event_type },
+  { label: "Error" },
+  { label: "Attempts", sort: (row) => row.retry_count, first: "desc" },
+  { label: "Last attempt", sort: (row) => row.updated_at, first: "desc" },
+  { label: "State", sort: attentionFirst },
+  { label: "Action", align: "right" },
+];
+
+const RETURN_COLUMNS: FailureColumn<FailedReturnSync>[] = [
+  { label: "Sales Order", sort: (row) => row.erp_sales_order_id },
+  { label: "In Saleor", sort: (row) => RETURN_STATUS_LABEL[row.saleor_status] ?? row.saleor_status },
+  { label: "Error" },
+  { label: "Attempts", sort: (row) => row.retry_count, first: "desc" },
+  { label: "Last attempt", sort: (row) => row.updated_at, first: "desc" },
+  { label: "State", sort: attentionFirst },
+  { label: "Action", align: "right" },
+];
 
 function policyText(policy: RetryPolicy | undefined) {
   if (!policy) return "";
@@ -97,20 +130,27 @@ function FailureTable<T extends { id: number }>({
   title,
   description,
   rows,
-  head,
+  columns,
   renderRow,
   empty,
 }: {
   title: string;
   description: string;
   rows: T[];
-  head: string[];
+  columns: FailureColumn<T>[];
   renderRow: (row: T) => ReactNode;
   empty: string;
 }) {
   const [page, setPage] = useState(0);
+  const sortColumns = useMemo(
+    () => Object.fromEntries(
+      columns.filter((column) => column.sort).map((column) => [column.label, { value: column.sort!, first: column.first }]),
+    ) as SortColumns<T, string>,
+    [columns],
+  );
+  const sorter = useSort(rows, sortColumns, { onChange: () => setPage(0) });
   const lastPage = Math.max(0, Math.ceil(rows.length / ROWS_PER_PAGE) - 1);
-  const shown = rows.slice(Math.min(page, lastPage) * ROWS_PER_PAGE, (Math.min(page, lastPage) + 1) * ROWS_PER_PAGE);
+  const shown = sorter.sorted.slice(Math.min(page, lastPage) * ROWS_PER_PAGE, (Math.min(page, lastPage) + 1) * ROWS_PER_PAGE);
   return (
     <Card sx={{ mb: 2 }}>
       <CardContent>
@@ -123,9 +163,15 @@ function FailureTable<T extends { id: number }>({
               <Table size="small">
                 <TableHead>
                   <TableRow>
-                    {head.map((label) => (
-                      <TableCell key={label} align={label === "Action" ? "right" : "left"} sx={{ whiteSpace: "nowrap" }}>{label}</TableCell>
-                    ))}
+                    {columns.map((column) =>
+                      column.sort ? (
+                        <SortableCell key={column.label} sorter={sorter} column={column.label} align={column.align} sx={{ whiteSpace: "nowrap" }}>
+                          {column.label}
+                        </SortableCell>
+                      ) : (
+                        <TableCell key={column.label} align={column.align ?? "left"} sx={{ whiteSpace: "nowrap" }}>{column.label}</TableCell>
+                      ),
+                    )}
                   </TableRow>
                 </TableHead>
                 <TableBody>{shown.map((row) => renderRow(row))}</TableBody>
@@ -246,7 +292,7 @@ export default function OrderSyncDashboard() {
             title="Orders"
             description="Saleor order events that did not create or cancel the ERPNext Sales Order. Hover over an error to read all of it."
             rows={orders}
-            head={["Saleor order", "Event", "Error", "Attempts", "Last attempt", "State", "Action"]}
+            columns={ORDER_COLUMNS}
             empty="No failed orders. Every confirmed or cancelled Saleor order reached ERPNext."
             renderRow={(row) => (
               <TableRow key={row.id} hover>
@@ -285,7 +331,7 @@ export default function OrderSyncDashboard() {
             title="Returns and refunds"
             description="Saleor returns or line refunds that did not become an ERPNext return Delivery Note or Credit Note."
             rows={returns}
-            head={["Sales Order", "In Saleor", "Error", "Attempts", "Last attempt", "State", "Action"]}
+            columns={RETURN_COLUMNS}
             empty="No failed returns. Every Saleor return and refund is recorded in ERPNext."
             renderRow={(row) => (
               <TableRow key={row.id} hover>

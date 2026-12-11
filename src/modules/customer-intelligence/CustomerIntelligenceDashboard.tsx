@@ -27,8 +27,20 @@ import InsightsOutlinedIcon from "@mui/icons-material/InsightsOutlined";
 import PlayArrowOutlinedIcon from "@mui/icons-material/PlayArrowOutlined";
 import {
   runCustomerSegmentation,
+  type CustomerSegment,
   type CustomerSegmentationResult,
 } from "../../services/customerIntelligenceService";
+import SortableCell from "../../components/table/SortableCell";
+import { useSort, type SortColumns } from "../../components/table/useSort";
+
+const CUSTOMER_SORT: SortColumns<CustomerSegment, "customer" | "segment" | "recency" | "orders" | "monetary" | "cluster"> = {
+  customer: { value: (row) => row.customer_id },
+  segment: { value: (row) => row.segment },
+  recency: { value: (row) => row.recency_days },
+  orders: { value: (row) => row.frequency, first: "desc" },
+  monetary: { value: (row) => row.monetary, first: "desc" },
+  cluster: { value: (row) => row.cluster_id },
+};
 
 const formatNumber = (value: number | null | undefined, digits = 0) =>
   value == null
@@ -86,6 +98,7 @@ export default function CustomerIntelligenceDashboard() {
       return matchesSearch && matchesSegment;
     });
   }, [customers, search, segmentFilter]);
+  const customerSort = useSort(filteredCustomers, CUSTOMER_SORT, { onChange: () => setPage(0) });
 
   const handleRunAnalysis = async () => {
     setIsRunning(true);
@@ -305,16 +318,16 @@ export default function CustomerIntelligenceDashboard() {
                 <Table stickyHeader size="small">
                   <TableHead>
                     <TableRow>
-                      <TableCell>ERPNext customer</TableCell>
-                      <TableCell>Segment</TableCell>
-                      <TableCell align="right">Recency (days)</TableCell>
-                      <TableCell align="right">Orders</TableCell>
-                      <TableCell align="right">Monetary</TableCell>
-                      <TableCell align="right">Cluster</TableCell>
+                      <SortableCell sorter={customerSort} column="customer">ERPNext customer</SortableCell>
+                      <SortableCell sorter={customerSort} column="segment">Segment</SortableCell>
+                      <SortableCell sorter={customerSort} column="recency" align="right">Recency (days)</SortableCell>
+                      <SortableCell sorter={customerSort} column="orders" align="right">Orders</SortableCell>
+                      <SortableCell sorter={customerSort} column="monetary" align="right">Monetary</SortableCell>
+                      <SortableCell sorter={customerSort} column="cluster" align="right">Cluster</SortableCell>
                     </TableRow>
                   </TableHead>
                   <TableBody>
-                    {filteredCustomers
+                    {customerSort.sorted
                       .slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage)
                       .map((customer) => (
                         <TableRow hover key={customer.customer_id}>

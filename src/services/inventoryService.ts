@@ -215,6 +215,8 @@ export interface InventoryEventsResponse {
     counts: Record<string, number>;
     webhook_latency_seconds: { samples: number; p50: number | null; p95: number | null; max: number | null };
   };
+  /** Events matching the filters, across all pages. */
+  total: number;
   events: InventorySyncEvent[];
 }
 
@@ -222,6 +224,9 @@ export async function listInventoryEvents(params: {
   status?: string;
   item_code?: string;
   limit?: number;
+  offset?: number;
+  sort?: string;
+  direction?: "asc" | "desc";
 }): Promise<InventoryEventsResponse> {
   const response = await api.get<InventoryEventsResponse>("/api/inventory/events", { params });
   return response.data;
