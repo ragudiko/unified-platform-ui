@@ -40,6 +40,9 @@ import {
   rejectCampaign,
   launchApprovedCampaign,
   getApprovalHistory,
+  withdrawApproval,
+  cancelCampaign,
+  stopCampaign,
   runFailed,
   type ApprovalEvent,
   type ExistingCampaignResult,
@@ -84,9 +87,12 @@ function approvalAudience(campaign: ExistingCampaignResult): string | null {
 
 const EVENT_LABELS: Record<ApprovalEvent["event"], { label: string; color: "default" | "success" | "error" | "info" }> = {
   REQUESTED: { label: "Sent for approval", color: "default" },
+  WITHDRAWN: { label: "Withdrawn", color: "default" },
   APPROVED: { label: "Approved", color: "success" },
   REJECTED: { label: "Rejected", color: "error" },
   PUBLISHED: { label: "Published", color: "info" },
+  CANCELLED: { label: "Cancelled", color: "default" },
+  STOPPED: { label: "Stopped", color: "error" },
 };
 
 /** The campaign's approval trail: who asked, who decided and why, when it went out. */
@@ -148,6 +154,8 @@ function RunFailureAlert({ run, action, hint }: { run: WorkflowRun; action?: Rea
 /** One status for the campaign card, from its provisioning and approval state. */
 /** One sentence under the status chips: where the campaign stands and who acts next. */
 function statusNote(campaign: ExistingCampaignResult, decidesIt: boolean): string {
+  if (campaign.provision_status === "CANCELLED") return "Cancelled before publishing; nothing was sent to customers.";
+  if (campaign.provision_status === "STOPPED") return "Stopped in Mautic; no more messages are sent.";
   if (campaign.provision_status === "PUBLISHED") return "Published in Mautic; its messages go to the audience.";
   switch (campaign.approval_status) {
     case "PENDING":
@@ -158,6 +166,8 @@ function statusNote(campaign: ExistingCampaignResult, decidesIt: boolean): strin
       return "Approved; ready to publish.";
     case "REJECTED":
       return "Not published; nothing was sent to customers.";
+    case "WITHDRAWN":
+      return "Request withdrawn; send it for approval again when it is ready.";
   }
   if (campaign.provision_status === "READY") return "In Mautic, unpublished. Send it for approval to publish it.";
   return campaign.message;
@@ -181,6 +191,8 @@ function Facts({ rows }: { rows: [string, ReactNode][] }) {
 }
 
 function workflowStatus(campaign: ExistingCampaignResult): { label: string; color: "default" | "info" | "success" | "warning" | "error" } {
+  if (campaign.provision_status === "CANCELLED") return { label: "Cancelled", color: "default" };
+  if (campaign.provision_status === "STOPPED") return { label: "Stopped", color: "error" };
   if (campaign.provision_status === "PUBLISHED") return { label: "Published", color: "success" };
   switch (campaign.approval_status) {
     case "PENDING":
@@ -189,6 +201,8 @@ function workflowStatus(campaign: ExistingCampaignResult): { label: string; colo
       return { label: "Approved", color: "success" };
     case "REJECTED":
       return { label: "Rejected", color: "error" };
+    case "WITHDRAWN":
+      return { label: "Request withdrawn", color: "default" };
   }
   if (campaign.provision_status === "READY") return { label: "Ready, not sent for approval", color: "info" };
   return { label: campaign.provision_status ?? "Found", color: "default" };
@@ -247,9 +261,20 @@ export default function CampaignDashboard() {
   // Separation of duties: the requester cannot approve their own campaign.
   const isOwnRequest = Boolean(user && existingCampaign?.requested_by === user.user);
 
+  // Cancelled (before publishing) or stopped (after): it can be prepared again as a new campaign.
+  const isClosed = existingCampaign?.provision_status === "CANCELLED" || existingCampaign?.provision_status === "STOPPED";
+  const showPrepare = !existingCampaign?.campaign_exists || isClosed;
+  const canAskApproval = existingCampaign?.approval_status == null ||
+    existingCampaign.approval_status === "REJECTED" || existingCampaign.approval_status === "WITHDRAWN";
+  const canWithdraw = existingCampaign?.approval_status === "PENDING" &&
+    (isOwnRequest || can("admin"));
+  const canCancel = canLaunch && Boolean(existingCampaign?.campaign_exists) && !isClosed &&
+    existingCampaign?.provision_status !== "PUBLISHED" && !approvedLaunchStarted;
+  const canStop = canDecide && existingCampaign?.provision_status === "PUBLISHED";
+
   // The last n8n run of this campaign, if it failed or never finished.
   // A later approval request (Send for approval) supersedes it.
-  const lastRunFailed = runFailed(existingCampaign?.last_run) &&
+  const lastRunFailed = !isClosed && runFailed(existingCampaign?.last_run) &&
     !(existingCampaign?.requested_at && utcDate(existingCampaign.requested_at) > utcDate(existingCampaign.last_run!.started_at))
     ? existingCampaign!.last_run!
     : null;
@@ -433,12 +458,12 @@ export default function CampaignDashboard() {
   };
 
   const handleLaunchCampaign = async () => {
-    const isNew = existingCampaign?.campaign_exists === false;
+    const isNew = existingCampaign?.campaign_exists === false || isClosed;
     const canRelaunch = Boolean(
       existingCampaign?.campaign_exists &&
       existingCampaign.provision_status === "READY" &&
       existingCampaign.platform_campaign_id &&
-      (existingCampaign.approval_status == null || existingCampaign.approval_status === "REJECTED")
+      canAskApproval
     );
     if ((!isNew && !canRelaunch) || isLoadingExisting || existingCampaignError) {
       return;
@@ -556,6 +581,117 @@ export default function CampaignDashboard() {
         // Preserve the launch error if refreshing campaign status also fails.
       }
       setDecisionError(typeof message === "string" ? message : JSON.stringify(message));
+    } finally {
+      setIsDeciding(false);
+    }
+  };
+
+  // After a lifecycle action: show the campaign as the service now has it.
+  const reloadCampaign = async () => {
+    try {
+      setExistingCampaign(await getExistingCampaign(selectedCampaign));
+    } catch {
+      // The next load shows it; the action itself succeeded.
+    }
+    refreshPending();
+  };
+
+  const errorText = (error: any, fallback: string) => {
+    const message = error?.response?.data?.detail || error?.message || fallback;
+    return typeof message === "string" ? message : JSON.stringify(message);
+  };
+
+  const handleWithdraw = async () => {
+    if (!existingCampaign?.approval_id) return;
+    const comment = await prompt({
+      title: `Withdraw the approval request for ${selectedCampaign}?`,
+      message: "The approvers no longer see it. The campaign stays in Mautic, unpublished; you can send it for approval again.",
+      confirmLabel: "Withdraw request",
+      input: { label: "Comment for the approvers (optional)", helperText: "Kept in the approval history." },
+    });
+    if (comment === null) return;
+    setIsDeciding(true);
+    setDecisionError(null);
+    setDecisionMessage(null);
+    try {
+      await withdrawApproval(existingCampaign.approval_id, comment || undefined);
+      setSelectedCampaign(selectedCampaign);
+      await reloadCampaign();
+      setAck({ message: `Approval request for ${selectedCampaign} withdrawn.`, severity: "info" });
+    } catch (error: any) {
+      setDecisionError(errorText(error, "Unable to withdraw the request."));
+    } finally {
+      setIsDeciding(false);
+    }
+  };
+
+  const handleCancelCampaign = async () => {
+    const pending = existingCampaign?.approval_status === "PENDING";
+    const reason = await prompt({
+      title: `Cancel ${selectedCampaign}?`,
+      message: (
+        <>
+          The campaign is closed before it is published: nothing is sent to customers, and it is marked
+          “[Cancelled]” in Mautic.{pending && <> Its pending approval request is withdrawn.</>} To run it later,
+          prepare it again; that creates a new campaign.
+        </>
+      ),
+      confirmLabel: "Cancel campaign",
+      cancelLabel: "Keep it",
+      tone: "error",
+      input: {
+        label: "Reason for cancelling",
+        helperText: "Required. Kept in the approval history and shared with the requester.",
+        minLength: 5,
+      },
+    });
+    if (reason === null) return;
+    setIsDeciding(true);
+    setDecisionError(null);
+    setDecisionMessage(null);
+    try {
+      const result = await cancelCampaign(selectedCampaign, reason);
+      setSelectedCampaign(selectedCampaign);
+      setLaunchResult(null);
+      await reloadCampaign();
+      if (result.mautic_warning) setDecisionMessage(result.mautic_warning);
+      setAck({ message: `${selectedCampaign} is cancelled. Nothing was sent to customers.`, severity: "info" });
+    } catch (error: any) {
+      setDecisionError(errorText(error, "Unable to cancel the campaign."));
+    } finally {
+      setIsDeciding(false);
+    }
+  };
+
+  const handleStopCampaign = async () => {
+    const reason = await prompt({
+      title: `Stop ${selectedCampaign}?`,
+      message: (
+        <>
+          The campaign is unpublished in Mautic: no more messages are sent, including to customers who join its
+          segment later. <strong>Messages already sent cannot be recalled.</strong>
+        </>
+      ),
+      confirmLabel: "Stop campaign",
+      cancelLabel: "Keep it running",
+      tone: "error",
+      input: {
+        label: "Reason for stopping",
+        helperText: "Required. Kept in the approval history and shared with the requester.",
+        minLength: 5,
+      },
+    });
+    if (reason === null) return;
+    setIsDeciding(true);
+    setDecisionError(null);
+    setDecisionMessage(null);
+    try {
+      await stopCampaign(selectedCampaign, reason);
+      setSelectedCampaign(selectedCampaign);
+      await reloadCampaign();
+      setAck({ message: `${selectedCampaign} is stopped. Mautic sends no more messages.`, severity: "info" });
+    } catch (error: any) {
+      setDecisionError(errorText(error, "Unable to stop the campaign."));
     } finally {
       setIsDeciding(false);
     }
@@ -833,15 +969,33 @@ export default function CampaignDashboard() {
                     ? [["Requested by", <>{existingCampaign.requested_by}{existingCampaign.requested_at && <Typography component="span" variant="caption" color="text.secondary"> · {utcTime(existingCampaign.requested_at)}</Typography>}</>] as [string, ReactNode]]
                     : []),
                   ...(existingCampaign.decided_by && existingCampaign.approval_status !== "PENDING"
-                    ? [["Decided by", <>{existingCampaign.decided_by}{existingCampaign.decided_at && <Typography component="span" variant="caption" color="text.secondary"> · {utcTime(existingCampaign.decided_at)}</Typography>}</>] as [string, ReactNode]]
+                    ? [[existingCampaign.approval_status === "WITHDRAWN" ? "Withdrawn by" : "Decided by", <>{existingCampaign.decided_by}{existingCampaign.decided_at && <Typography component="span" variant="caption" color="text.secondary"> · {utcTime(existingCampaign.decided_at)}</Typography>}</>] as [string, ReactNode]]
                     : []),
                   ...(approvalAudience(existingCampaign)
                     ? [["Audience for approval", approvalAudience(existingCampaign)] as [string, ReactNode]]
                     : []),
                   ["Published", existingCampaign.published_at ? utcTime(existingCampaign.published_at) : "—"],
+                  ...(isClosed && existingCampaign.closed_by
+                    ? [[existingCampaign.provision_status === "STOPPED" ? "Stopped by" : "Cancelled by", <>{existingCampaign.closed_by}{existingCampaign.closed_at && <Typography component="span" variant="caption" color="text.secondary"> · {utcTime(existingCampaign.closed_at)}</Typography>}</>] as [string, ReactNode]]
+                    : []),
                 ]}
               />
-              {existingCampaign.approval_status === "REJECTED" && (
+              {isClosed && (
+                <Alert severity={existingCampaign.provision_status === "STOPPED" ? "error" : "info"} sx={{ mt: 1 }}>
+                  <AlertTitle sx={{ mb: 0.5 }}>
+                    Reason for {existingCampaign.provision_status === "STOPPED" ? "stopping" : "cancelling"}
+                  </AlertTitle>
+                  <Typography variant="body2" sx={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", borderLeft: 3, borderColor: "divider", pl: 1.25, py: 0.25 }}>
+                    {existingCampaign.closed_reason || "No reason was recorded."}
+                  </Typography>
+                  {canLaunch && (
+                    <Typography variant="caption" component="div" sx={{ mt: 1 }}>
+                      Prepare & send for approval below creates a new campaign in Mautic.
+                    </Typography>
+                  )}
+                </Alert>
+              )}
+              {!isClosed && existingCampaign.approval_status === "REJECTED" && (
                 <Alert severity="warning" sx={{ mt: 1 }}>
                   <AlertTitle sx={{ mb: 0.5 }}>Reason for rejection</AlertTitle>
                   <Typography variant="body2" sx={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", borderLeft: 3, borderColor: "warning.main", pl: 1.25, py: 0.25 }}>
@@ -897,10 +1051,29 @@ export default function CampaignDashboard() {
               {existingCampaign.approval_status === "APPROVED" && existingCampaign.provision_status === "READY" && approvedLaunchStarted && (
                 <Alert severity="info" sx={{ mt: 1 }}>Launch is in progress. Campaign status will update when Workflow 2 finishes.</Alert>
               )}
-              {existingCampaign.provision_status === "READY" && (existingCampaign.approval_status == null || existingCampaign.approval_status === "REJECTED") && (
+              {existingCampaign.provision_status === "READY" && canAskApproval && (
                 <Button variant="outlined" sx={{ alignSelf: "flex-start", mt: 1 }} onClick={handleLaunchCampaign} disabled={isLaunching || !canLaunch}>
-                  {isLaunching ? "Sending for approval..." : existingCampaign.approval_status === "REJECTED" ? "Send for approval again" : "Send for approval"}
+                  {isLaunching ? "Sending for approval..." : existingCampaign.approval_status ? "Send for approval again" : "Send for approval"}
                 </Button>
+              )}
+              {(canWithdraw || canCancel || canStop) && (
+                <Stack direction="row" spacing={1} sx={{ mt: 1, flexWrap: "wrap", rowGap: 1 }}>
+                  {canWithdraw && (
+                    <Button variant="outlined" color="inherit" onClick={handleWithdraw} disabled={isDeciding}>
+                      Withdraw request
+                    </Button>
+                  )}
+                  {canCancel && (
+                    <Button variant="text" color="error" onClick={handleCancelCampaign} disabled={isDeciding}>
+                      Cancel campaign
+                    </Button>
+                  )}
+                  {canStop && (
+                    <Button variant="contained" color="error" onClick={handleStopCampaign} disabled={isDeciding}>
+                      Stop campaign
+                    </Button>
+                  )}
+                </Stack>
               )}
               {decisionError && <Alert severity="error" sx={{ mt: 1 }}>{decisionError}</Alert>}
               {decisionMessage && <Alert severity="success" sx={{ mt: 1 }}>{decisionMessage}</Alert>}
@@ -915,7 +1088,7 @@ export default function CampaignDashboard() {
       </Card>
 
       <Box sx={{ mb: 2 }}>
-        {!existingCampaign?.campaign_exists && <Button
+        {showPrepare && <Button
           variant="contained"
           color="primary"
           startIcon={
@@ -928,14 +1101,14 @@ export default function CampaignDashboard() {
             !canLaunch ||
             isLoadingExisting ||
             Boolean(existingCampaignError) ||
-            existingCampaign?.campaign_exists !== false ||
+            !(existingCampaign?.campaign_exists === false || isClosed) ||
             isLaunching ||
             (launchResult?.campaign_code === selectedCampaign && !thisLaunchFailed)
           }
         >
           {isLaunching ? "Preparing..." : "Prepare & send for approval"}
         </Button>}
-        {!existingCampaign?.campaign_exists && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+        {showPrepare && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
           Workflow 1 copies the audience to Mautic, creates the campaign there unpublished and sends it for approval. Nothing reaches customers before an approver publishes it.
           {!canLaunch && <> {needsRole(["marketing"])}</>}
         </Typography>}

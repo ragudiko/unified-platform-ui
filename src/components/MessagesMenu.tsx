@@ -14,10 +14,15 @@ const POLL_MS = 60_000;
 
 const VERBS: Record<ApprovalEvent["event"], string> = {
   REQUESTED: "sent for approval",
+  WITHDRAWN: "withdrawn",
   APPROVED: "approved",
   REJECTED: "rejected",
   PUBLISHED: "published",
+  CANCELLED: "cancelled",
+  STOPPED: "stopped",
 };
+
+const WITH_REASON = new Set<ApprovalEvent["event"]>(["REJECTED", "CANCELLED", "STOPPED"]);
 
 function when(value: string): string {
   return new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(value) ? value : `${value}Z`).toLocaleString();
@@ -101,7 +106,7 @@ export default function MessagesMenu() {
               </Typography>
               {message.comment && (
                 <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>
-                  {message.event === "REJECTED" ? "Reason: " : "Comment: "}“{message.comment}”
+                  {WITH_REASON.has(message.event) ? "Reason: " : "Comment: "}“{message.comment}”
                 </Typography>
               )}
               <Typography variant="caption" color="text.secondary">{when(message.created_at)}</Typography>

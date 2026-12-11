@@ -47,7 +47,7 @@ export async function getCampaignRunMode(): Promise<CampaignRunMode> {
 // Campaign Approval
 // =====================================================
 
-export type ApprovalStatus = "PENDING" | "APPROVED" | "REJECTED";
+export type ApprovalStatus = "PENDING" | "APPROVED" | "REJECTED" | "WITHDRAWN";
 
 export interface CampaignApprovalSubmitRequest {
   campaign_code: string;
@@ -170,6 +170,10 @@ export interface ExistingCampaignResult {
   recipient_count?: number | null;
   audience_synced_at?: string | null;
   removed_at_publish?: number | null;
+  // Who cancelled (before publishing) or stopped (after) the campaign, when and why.
+  closed_by?: string | null;
+  closed_at?: string | null;
+  closed_reason?: string | null;
   // The last Workflow 1 (PREPARE) or Workflow 2 (PUBLISH) run of this campaign.
   last_run?: WorkflowRun | null;
   message: string;
@@ -279,7 +283,7 @@ export async function startCampaignWorkflow(
 // Approval trail and the requester's messages
 // =====================================================
 
-export type ApprovalEventType = "REQUESTED" | "APPROVED" | "REJECTED" | "PUBLISHED";
+export type ApprovalEventType = "REQUESTED" | "WITHDRAWN" | "APPROVED" | "REJECTED" | "PUBLISHED" | "CANCELLED" | "STOPPED";
 
 export interface ApprovalEvent {
   id: number;
@@ -316,4 +320,33 @@ export async function getCampaignMessages(): Promise<CampaignMessages> {
 /** Marks the given messages read, or all of them without ids. */
 export async function markCampaignMessagesRead(ids?: number[]): Promise<void> {
   await api.post("/api/campaigns/messages/read", { ids: ids ?? null });
+}
+
+// =====================================================
+// Lifecycle: withdraw a request, cancel before publishing, stop after
+// =====================================================
+
+/** The requester takes back a pending request (comment optional). */
+export async function withdrawApproval(approvalId: number, comments?: string): Promise<CampaignApproval> {
+  const response = await api.post<CampaignApproval>(`/api/campaigns/approvals/${approvalId}/withdraw`, { comments });
+  return response.data;
+}
+
+export interface CampaignCloseResult {
+  campaign_code: string;
+  status: "CANCELLED" | "STOPPED";
+  withdrew_request?: boolean;
+  mautic_warning?: string | null;
+}
+
+/** Cancel a campaign that is not published yet; it can be prepared again. */
+export async function cancelCampaign(campaignCode: string, reason: string): Promise<CampaignCloseResult> {
+  const response = await api.post<CampaignCloseResult>(`/api/campaigns/${encodeURIComponent(campaignCode)}/cancel`, { reason });
+  return response.data;
+}
+
+/** Stop a published campaign: Mautic sends nothing more (sent messages stay sent). */
+export async function stopCampaign(campaignCode: string, reason: string): Promise<CampaignCloseResult> {
+  const response = await api.post<CampaignCloseResult>(`/api/campaigns/${encodeURIComponent(campaignCode)}/stop`, { reason });
+  return response.data;
 }
