@@ -8,6 +8,8 @@ import { useAuth } from "./auth/useAuth";
 import LoginPage from "./auth/LoginPage";
 import ConnectionBanner from "../components/feedback/ConnectionBanner";
 import { ROLE_LABELS, type Role } from "./auth/roles";
+import PendingApprovalsProvider from "./approvals/PendingApprovalsProvider";
+import PendingApprovalsNotice from "./approvals/PendingApprovalsNotice";
 
 function NotFound() {
   return (
@@ -69,11 +71,13 @@ function Shell() {
   }, [pathname]);
 
   return (
+    <PendingApprovalsProvider>
     <Box sx={{ display: "flex", minHeight: "100vh", bgcolor: "background.default" }}>
       <Sidebar mobileOpen={mobileNavOpen} onClose={() => setMobileNavOpen(false)} />
       <Box sx={{ flexGrow: 1, width: { xs: "100%", md: `calc(100% - ${drawerWidth}px)` }, minWidth: 0, display: "flex", flexDirection: "column" }}>
         <Header onMenuClick={() => setMobileNavOpen(true)} />
         <Box component="main" sx={{ flexGrow: 1, p: { xs: 1.5, sm: 2, lg: 3 }, width: "100%", maxWidth: 1600, mx: "auto" }}>
+          <PendingApprovalsNotice />
           <Suspense fallback={<LinearProgress aria-label="Loading module" />}>
           <Routes>
             <Route path="/" element={<Navigate to={DEFAULT_PATH} replace />} />
@@ -93,5 +97,6 @@ function Shell() {
         </Box>
       </Box>
     </Box>
+    </PendingApprovalsProvider>
   );
 }

@@ -1,8 +1,9 @@
-import { Box, Drawer, List, ListItemButton, ListItemIcon, ListItemText, Typography, useMediaQuery } from "@mui/material";
+import { Badge, Box, Drawer, List, ListItemButton, ListItemIcon, ListItemText, Typography, useMediaQuery } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import { NavLink, useLocation } from "react-router-dom";
 import { NAV_SECTIONS } from "../app/routes";
 import { useAuth } from "../app/auth/useAuth";
+import { usePendingApprovals } from "../app/approvals/usePendingApprovals";
 
 const drawerWidth = 232;
 export { drawerWidth };
@@ -12,6 +13,7 @@ export default function Sidebar({ mobileOpen, onClose }: { mobileOpen: boolean; 
   const isDesktop = useMediaQuery(theme.breakpoints.up("md"));
   const { pathname } = useLocation();
   const { can } = useAuth();
+  const pendingApprovals = usePendingApprovals().pending.length;
   const sections = NAV_SECTIONS
     .map((section) => ({ ...section, items: section.items.filter((item) => can(...item.roles)) }))
     .filter((section) => section.items.length > 0);
@@ -42,6 +44,7 @@ export default function Sidebar({ mobileOpen, onClose }: { mobileOpen: boolean; 
             <List disablePadding sx={{ mt: 0.75 }}>
               {section.items.map((item) => {
                 const selected = pathname === `/${item.path}` || pathname.startsWith(`/${item.path}/`);
+                const badge = item.path === "campaigns" ? pendingApprovals : 0;
                 return (
                   <ListItemButton
                     key={item.path}
@@ -54,6 +57,15 @@ export default function Sidebar({ mobileOpen, onClose }: { mobileOpen: boolean; 
                   >
                     <ListItemIcon sx={{ minWidth: 38, color: "inherit" }}>{item.icon}</ListItemIcon>
                     <ListItemText primary={item.label} slotProps={{ primary: { noWrap: true, variant: "body2", sx: { fontWeight: 500 } } }} />
+                    {badge > 0 && (
+                      <Badge
+                        badgeContent={badge}
+                        color="warning"
+                        aria-label={`${badge} campaign${badge === 1 ? "" : "s"} waiting for your approval`}
+                        title={`${badge} campaign${badge === 1 ? "" : "s"} waiting for your approval`}
+                        sx={{ mr: 1.5 }}
+                      />
+                    )}
                   </ListItemButton>
                 );
               })}

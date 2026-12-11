@@ -7,6 +7,7 @@ import { Link as RouterLink, useLocation } from "react-router-dom";
 import { describePath } from "../app/routes";
 import { useAuth } from "../app/auth/useAuth";
 import { ROLE_NAMES } from "../app/auth/roles";
+import MessagesMenu from "./MessagesMenu";
 
 function initials(name: string): string {
   const parts = name.replace(/@.*/, "").split(/[\s._-]+/).filter(Boolean);
@@ -72,7 +73,10 @@ export default function Header({ onMenuClick }: { onMenuClick: () => void }) {
             </Typography>
           </Box>
         </Box>
-        <UserMenu />
+        <Box sx={{ display: "flex", alignItems: "center" }}>
+          <MessagesMenu />
+          <UserMenu />
+        </Box>
       </Toolbar>
     </AppBar>
   );
