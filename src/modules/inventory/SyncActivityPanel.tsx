@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   Alert,
   AlertTitle,
+  Box,
   Button,
   Card,
   CardContent,
@@ -29,6 +30,7 @@ import {
   type ItemResyncResult,
 } from "../../services/inventoryService";
 import { EmptyState, PanelHeader, StatusChip } from "./shared";
+import { visuallyHidden } from "../../components/a11y/visuallyHidden";
 import { formatDateTime, formatNumber, formatSeconds } from "./format";
 import { useAuth } from "../../app/auth/useAuth";
 import SortableCell from "../../components/table/SortableCell";
@@ -214,7 +216,7 @@ export default function SyncActivityPanel({ onNotify, refreshKey }: {
                     <SortableCell sorter={sorter} column="quantity" align="right">Saleor qty</SortableCell>
                     <SortableCell sorter={sorter} column="latency" align="right">Latency</SortableCell>
                     <TableCell>Detail</TableCell>
-                    <TableCell />
+                    <TableCell><Box component="span" sx={visuallyHidden}>Actions</Box></TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>

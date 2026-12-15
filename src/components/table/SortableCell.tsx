@@ -1,19 +1,7 @@
 import type { ReactNode } from "react";
 import { Box, TableCell, TableSortLabel, type TableCellProps } from "@mui/material";
 import type { Sorter } from "./useSort";
-
-// Read by screen readers, not shown.
-const visuallyHidden = {
-  border: 0,
-  clip: "rect(0 0 0 0)",
-  height: 1,
-  margin: -1,
-  overflow: "hidden",
-  padding: 0,
-  position: "absolute",
-  whiteSpace: "nowrap",
-  width: 1,
-} as const;
+import { visuallyHidden } from "../a11y/visuallyHidden";
 
 /** A header cell that sorts its table (see useSort). Screen readers hear the sort state (aria-sort). */
 export default function SortableCell<K extends string>({

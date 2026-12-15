@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useState } from "react";
+﻿import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Box, Button, Card, CardContent, CircularProgress, FormControl, InputLabel, MenuItem, Select, Stack, Typography } from "@mui/material";
 import CloudUploadOutlinedIcon from "@mui/icons-material/CloudUploadOutlined";
 import PlayArrowOutlinedIcon from "@mui/icons-material/PlayArrowOutlined";
@@ -14,6 +14,7 @@ export default function MigrationDashboard() {
   const [error, setError] = useState("");
   const selected = migrationTypes.find((entry) => entry.value === type)!;
   const confirm = useConfirm();
+  const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!run?.name || ["Completed", "Failed"].includes(run.status)) return;
@@ -64,10 +65,11 @@ export default function MigrationDashboard() {
         <Box sx={{ p: 1.5, borderRadius: 1.5, bgcolor: "background.subtle" }}>
           <Typography variant="body2" color="text.secondary">Expected worksheet(s)</Typography><Typography sx={{ fontWeight: 600 }}>{selected.sheets}</Typography>
         </Box>
-        <Button component="label" variant="outlined" startIcon={<CloudUploadOutlinedIcon />} sx={{ alignSelf: "flex-start" }}>
+        <Button variant="outlined" startIcon={<CloudUploadOutlinedIcon />} sx={{ alignSelf: "flex-start" }} onClick={() => fileInput.current?.click()}>
           {file ? "Choose a different workbook" : "Browse for workbook"}
-          <input hidden type="file" accept=".xlsx,.xls,.csv" onChange={(e) => { setFile(e.target.files?.[0] || null); setRun(null); e.target.value = ""; }} />
         </Button>
+        <input ref={fileInput} hidden type="file" accept=".xlsx,.xls,.csv" tabIndex={-1} aria-hidden
+          onChange={(e) => { setFile(e.target.files?.[0] || null); setRun(null); e.target.value = ""; }} />
         {file && <Typography variant="body2" color="text.secondary">{file.name} ({(file.size / 1048576).toFixed(1)} MB)</Typography>}
         {error && <Alert severity="error">{error}</Alert>}
         <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>

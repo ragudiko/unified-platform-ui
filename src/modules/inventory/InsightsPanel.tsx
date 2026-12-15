@@ -309,7 +309,7 @@ function HealthCard({ data }: { data: InventoryInsights }) {
           {STATUS_META.map((s) => (
             <Box key={s.key}>
               <LegendLabel color={s.color} label={s.label} />
-              <Typography variant="h6" sx={{ lineHeight: 1.3 }}>{formatNumber(counts[s.key])}</Typography>
+              <Typography variant="h6" component="p" sx={{ lineHeight: 1.3 }}>{formatNumber(counts[s.key])}</Typography>
               <Typography variant="caption" sx={{ color: "text.secondary" }}>{formatPercent(counts[s.key] / total, 1)}</Typography>
             </Box>
           ))}
@@ -345,6 +345,7 @@ function AgingCard({ data }: { data: InventoryInsights }) {
               <Tooltip
                 key={bucket.bucket}
                 placement="top"
+                describeChild
                 title={`${bucket.bucket}: ${formatCurrency(bucket.value)} · ${formatNumber(Math.round(bucket.units))} units · ${formatNumber(bucket.levels)} levels`}
               >
                 <Box sx={{ display: "grid", gridTemplateColumns: "110px 1fr 72px", alignItems: "center", gap: 1.5, cursor: "default" }}>
@@ -464,6 +465,7 @@ function ChannelCard({ data }: { data: InventoryInsights }) {
               <Tooltip
                 key={c.channel}
                 placement="top"
+                describeChild
                 title={`${formatCurrency(c.revenue)} · ${formatNumber(c.orders)} orders · ${formatNumber(Math.round(c.units))} units`}
               >
                 <Box sx={{ display: "grid", gridTemplateColumns: "110px 1fr 120px", alignItems: "center", gap: 1.5, cursor: "default" }}>
@@ -497,31 +499,33 @@ function AbcCard({ data }: { data: InventoryInsights }) {
         <Typography variant="body2" sx={{ color: "text.secondary", mb: 1.5 }}>
           Items ranked by revenue in the window. Compare each class&apos;s share of stock value with its share of sales.
         </Typography>
-        <Table size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell>Class</TableCell>
-              <TableCell align="right">Items</TableCell>
-              <TableCell align="right">Revenue</TableCell>
-              <TableCell align="right">Stock value</TableCell>
-              <TableCell align="right">Share of stock</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {data.abc.map((a) => (
-              <TableRow key={a.class}>
-                <TableCell>
-                  <Typography variant="body2" sx={{ fontWeight: 600 }}>{a.class}</Typography>
-                  <Typography variant="caption" sx={{ color: "text.secondary" }}>{ABC_HINT[a.class]}</Typography>
-                </TableCell>
-                <TableCell align="right">{formatNumber(a.items)}</TableCell>
-                <TableCell align="right">{formatCompactCurrency(a.revenue)}</TableCell>
-                <TableCell align="right">{formatCompactCurrency(a.stock_value)}</TableCell>
-                <TableCell align="right">{formatPercent(a.stock_value / totalStock)}</TableCell>
+        <TableContainer>
+          <Table size="small">
+            <TableHead>
+              <TableRow>
+                <TableCell>Class</TableCell>
+                <TableCell align="right">Items</TableCell>
+                <TableCell align="right">Revenue</TableCell>
+                <TableCell align="right">Stock value</TableCell>
+                <TableCell align="right">Share of stock</TableCell>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHead>
+            <TableBody>
+              {data.abc.map((a) => (
+                <TableRow key={a.class}>
+                  <TableCell>
+                    <Typography variant="body2" sx={{ fontWeight: 600 }}>{a.class}</Typography>
+                    <Typography variant="caption" sx={{ color: "text.secondary" }}>{ABC_HINT[a.class]}</Typography>
+                  </TableCell>
+                  <TableCell align="right">{formatNumber(a.items)}</TableCell>
+                  <TableCell align="right">{formatCompactCurrency(a.revenue)}</TableCell>
+                  <TableCell align="right">{formatCompactCurrency(a.stock_value)}</TableCell>
+                  <TableCell align="right">{formatPercent(a.stock_value / totalStock)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableContainer>
       </CardContent>
     </Card>
   );
@@ -751,14 +755,16 @@ function LegendLabel({ color, label }: { color: string; label: string }) {
 }
 
 function SegmentedBar({ segments, height }: {
-  segments: { key: string; color: string; value: number; tooltip: ReactNode }[];
+  segments: { key: string; color: string; value: number; tooltip: string }[];
   height: number;
 }) {
   const total = segments.reduce((sum, s) => sum + s.value, 0) || 1;
+  const shown = segments.filter((s) => s.value > 0);
   return (
-    <Box sx={{ display: "flex", gap: "2px", height, width: "100%" }}>
-      {segments.filter((s) => s.value > 0).map((s) => (
-        <Tooltip key={s.key} title={s.tooltip} placement="top">
+    // Screen readers get the whole bar as one image with every segment in its name.
+    <Box role="img" aria-label={shown.map((s) => s.tooltip).join("; ")} sx={{ display: "flex", gap: "2px", height, width: "100%" }}>
+      {shown.map((s) => (
+        <Tooltip key={s.key} title={s.tooltip} placement="top" describeChild>
           <Box sx={{ flexGrow: s.value / total, flexBasis: 0, minWidth: 3, bgcolor: s.color, borderRadius: "3px" }} />
         </Tooltip>
       ))}

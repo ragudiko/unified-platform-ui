@@ -10,6 +10,8 @@ const slate = {
   200: "#E2E8F0",
   300: "#CBD5E1",
   500: "#64748B",
+  // Secondary text: 5.1:1 or better on every surface (WCAG AA 4.5:1); 500 is 4.4:1 on the page background.
+  550: "#5A6A80",
   600: "#475569",
   800: "#1E293B",
 } as const;
@@ -76,18 +78,23 @@ const theme = createTheme({
       paper: "#FFFFFF",
       subtle: slate[50],
     },
+    // Status colours carry text (chip labels, white text on filled chips): each is
+    // at least 4.5:1 against white (WCAG AA). Charts keep chartColors (3:1 is enough for graphics).
     success: {
-      main: "#16A34A",
+      main: "#15803D",
     },
     warning: {
-      main: "#D97706",
+      main: "#B45309",
+    },
+    info: {
+      main: "#0369A1",
     },
     error: {
       main: "#DC2626",
     },
     text: {
       primary: slate[800],
-      secondary: slate[500],
+      secondary: slate[550],
     },
     divider: slate[150],
     chart: chartColors,
@@ -128,6 +135,13 @@ const theme = createTheme({
     borderRadius: 10,
   },
   components: {
+    // One document outline on every page: page title (h4 style) = h1, card titles = h2,
+    // sub-sections = h3. h5 is the style of big numbers, which are not headings.
+    MuiTypography: {
+      defaultProps: {
+        variantMapping: { h4: "h1", h5: "p", h6: "h2", subtitle1: "h2", subtitle2: "h3" },
+      },
+    },
     MuiCard: {
       styleOverrides: {
         root: {

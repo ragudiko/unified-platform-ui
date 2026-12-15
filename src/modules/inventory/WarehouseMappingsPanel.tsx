@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   Alert,
+  Box,
   Button,
   Card,
   CardContent,
@@ -37,6 +38,7 @@ import {
   type WarehouseOverview,
 } from "../../services/inventoryService";
 import { EmptyState, PanelHeader } from "./shared";
+import { visuallyHidden } from "../../components/a11y/visuallyHidden";
 import { formatNumber } from "./format";
 import { useAuth } from "../../app/auth/useAuth";
 import RoleHint from "../../app/auth/RoleHint";
@@ -185,7 +187,7 @@ export default function WarehouseMappingsPanel({ onNotify }: { onNotify: (messag
                   <SortableCell sorter={sorter} column="items" align="right">Items in stock</SortableCell>
                   <SortableCell sorter={sorter} column="saleor" sx={{ minWidth: 260 }}>Saleor warehouse</SortableCell>
                   <SortableCell sorter={sorter} column="status">Status</SortableCell>
-                  <TableCell align="right" />
+                  <TableCell align="right"><Box component="span" sx={visuallyHidden}>Actions</Box></TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -204,6 +206,7 @@ export default function WarehouseMappingsPanel({ onNotify }: { onNotify: (messag
                           size="small"
                           fullWidth
                           displayEmpty
+                          inputProps={{ "aria-label": `Saleor warehouse for ${row.erp_warehouse_id}` }}
                           value={selected}
                           disabled={busy || !canEdit}
                           onChange={(event) => {

@@ -8,10 +8,13 @@ import { describePath } from "../app/routes";
 import { useAuth } from "../app/auth/useAuth";
 import { ROLE_NAMES } from "../app/auth/roles";
 import MessagesMenu from "./MessagesMenu";
+import { visuallyHidden } from "./a11y/visuallyHidden";
 
+/** "Meera Marketing (test)" -> "MM": first letters of the first and last words that start with a letter. */
 function initials(name: string): string {
-  const parts = name.replace(/@.*/, "").split(/[\s._-]+/).filter(Boolean);
-  return (parts.length > 1 ? parts[0][0] + parts[parts.length - 1][0] : name.slice(0, 2)).toUpperCase();
+  const words = name.replace(/@.*/, "").split(/[\s._-]+/).filter((word) => /^\p{L}/u.test(word));
+  if (words.length === 0) return "?";
+  return (words.length > 1 ? words[0][0] + words[words.length - 1][0] : words[0].slice(0, 2)).toUpperCase();
 }
 
 function UserMenu() {
@@ -20,9 +23,10 @@ function UserMenu() {
   if (!user) return null;
   return (
     <>
-      <Tooltip title={`${user.full_name} · account`}>
-        <IconButton onClick={(event) => setAnchor(event.currentTarget)} aria-label="Account" aria-haspopup="menu" sx={{ p: 0.5 }}>
-          <Avatar sx={{ bgcolor: "primary.light", color: "primary.dark", width: 32, height: 32, fontSize: 12, fontWeight: 600 }}>
+      <Tooltip title={`${user.full_name} · account`} describeChild>
+        <IconButton onClick={(event) => setAnchor(event.currentTarget)} aria-haspopup="menu" sx={{ p: 0.5 }}>
+          <Box component="span" sx={visuallyHidden}>{`Account: ${user.full_name}`}</Box>
+          <Avatar aria-hidden sx={{ bgcolor: "primary.light", color: "primary.dark", width: 32, height: 32, fontSize: 12, fontWeight: 600 }}>
             {initials(user.full_name)}
           </Avatar>
         </IconButton>
@@ -30,7 +34,7 @@ function UserMenu() {
       <Menu anchorEl={anchor} open={anchor !== null} onClose={() => setAnchor(null)}
         anchorOrigin={{ vertical: "bottom", horizontal: "right" }} transformOrigin={{ vertical: "top", horizontal: "right" }}>
         <Box sx={{ px: 2, py: 1, maxWidth: 280 }}>
-          <Typography variant="subtitle2" noWrap>{user.full_name}</Typography>
+          <Typography variant="subtitle2" component="p" noWrap>{user.full_name}</Typography>
           <Typography variant="caption" color="text.secondary" noWrap component="div">{user.user}</Typography>
           <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>
             {user.roles.map((role) => ROLE_NAMES[role]).join(" · ")}
@@ -68,7 +72,7 @@ export default function Header({ onMenuClick }: { onMenuClick: () => void }) {
                 </Link>
               ) : null}
             </Breadcrumbs>
-            <Typography variant="subtitle1" noWrap sx={{ fontWeight: 650, lineHeight: 1.25 }}>
+            <Typography variant="subtitle1" component="p" noWrap sx={{ fontWeight: 650, lineHeight: 1.25 }}>
               {place ? place.tab?.label ?? place.route.label : "Page not found"}
             </Typography>
           </Box>
