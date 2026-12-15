@@ -36,7 +36,7 @@ function NoAccess({ label, roles }: { label: string; roles: readonly string[] })
 function Unreachable() {
   return (
     <Box sx={{ py: 12, px: 2, textAlign: "center" }}>
-      <Typography variant="h5">{APP_NAME} is not reachable</Typography>
+      <Typography variant="h5" component="h1">{APP_NAME} is not reachable</Typography>
       <Typography sx={{ color: "text.secondary", mt: 1 }}>
         The page will continue as soon as the service answers. Check your network connection.
       </Typography>
@@ -72,11 +72,22 @@ function Shell() {
 
   return (
     <PendingApprovalsProvider>
+    <Box
+      component="a"
+      href="#main-content"
+      sx={{
+        position: "absolute", left: 8, top: -64, zIndex: (theme) => theme.zIndex.tooltip + 1,
+        px: 2, py: 1, borderRadius: 1, bgcolor: "primary.main", color: "primary.contrastText", fontWeight: 600,
+        textDecoration: "none", "&:focus": { top: 8 },
+      }}
+    >
+      Skip to main content
+    </Box>
     <Box sx={{ display: "flex", minHeight: "100vh", bgcolor: "background.default" }}>
       <Sidebar mobileOpen={mobileNavOpen} onClose={() => setMobileNavOpen(false)} />
       <Box sx={{ flexGrow: 1, width: { xs: "100%", md: `calc(100% - ${drawerWidth}px)` }, minWidth: 0, display: "flex", flexDirection: "column" }}>
         <Header onMenuClick={() => setMobileNavOpen(true)} />
-        <Box component="main" sx={{ flexGrow: 1, p: { xs: 1.5, sm: 2, lg: 3 }, width: "100%", maxWidth: 1600, mx: "auto" }}>
+        <Box component="main" id="main-content" tabIndex={-1} sx={{ outline: "none", flexGrow: 1, p: { xs: 1.5, sm: 2, lg: 3 }, width: "100%", maxWidth: 1600, mx: "auto" }}>
           <PendingApprovalsNotice />
           <Suspense fallback={<LinearProgress aria-label="Loading module" />}>
           <Routes>

@@ -222,25 +222,25 @@ export default function CustomerIntelligenceDashboard() {
             <Card sx={{ flex: 1, minWidth: 180 }}>
               <CardContent>
                 <Typography variant="body2" color="text.secondary">Customers analyzed</Typography>
-                <Typography variant="h4">{formatNumber(result.customers)}</Typography>
+                <Typography variant="h4" component="p">{formatNumber(result.customers)}</Typography>
               </CardContent>
             </Card>
             <Card sx={{ flex: 1, minWidth: 180 }}>
               <CardContent>
                 <Typography variant="body2" color="text.secondary">Defined business segments</Typography>
-                <Typography variant="h4">{formatNumber(segments.length)}</Typography>
+                <Typography variant="h4" component="p">{formatNumber(segments.length)}</Typography>
               </CardContent>
             </Card>
             <Card sx={{ flex: 1, minWidth: 180 }}>
               <CardContent>
                 <Typography variant="body2" color="text.secondary">Segments with customers</Typography>
-                <Typography variant="h4">{formatNumber(populatedSegmentCount)}</Typography>
+                <Typography variant="h4" component="p">{formatNumber(populatedSegmentCount)}</Typography>
               </CardContent>
             </Card>
             <Card sx={{ flex: 1, minWidth: 180 }}>
               <CardContent>
                 <Typography variant="body2" color="text.secondary">K-means clusters</Typography>
-                <Typography variant="h4">{formatNumber(result.k)}</Typography>
+                <Typography variant="h4" component="p">{formatNumber(result.k)}</Typography>
               </CardContent>
             </Card>
           </Stack>
@@ -258,10 +258,10 @@ export default function CustomerIntelligenceDashboard() {
               <Card key={segment.segment} variant="outlined">
                 <CardContent>
                   <Stack direction="row" spacing={1} sx={{ alignItems: "center", justifyContent: "space-between", mb: 1 }}>
-                    <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>{segment.segment}</Typography>
+                    <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 700 }}>{segment.segment}</Typography>
                     <Chip size="small" label={`Priority ${segment.segment_priority}`} />
                   </Stack>
-                  <Typography variant="h4">{formatNumber(segment.customers)}</Typography>
+                  <Typography variant="h4" component="p">{formatNumber(segment.customers)}</Typography>
                   <Typography variant="body2" color="text.secondary">{formatNumber(segment.customer_pct, 1)}% of customers</Typography>
                   <Typography variant="body2" sx={{ mt: 1 }}>
                     Avg. recency {formatNumber(segment.avg_recency, 1)} days · Avg. orders {formatNumber(segment.avg_frequency, 1)}

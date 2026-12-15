@@ -3,6 +3,7 @@ import { Badge, Box, Button, Divider, IconButton, Menu, MenuItem, Tooltip, Typog
 import NotificationsNoneOutlinedIcon from "@mui/icons-material/NotificationsNoneOutlined";
 import { useNavigate } from "react-router-dom";
 import { campaignName } from "../modules/campaigns/catalog";
+import { visuallyHidden } from "./a11y/visuallyHidden";
 import {
   getCampaignMessages,
   markCampaignMessagesRead,
@@ -67,9 +68,10 @@ export default function MessagesMenu() {
   const label = data.unread ? `Messages, ${data.unread} unread` : "Messages";
   return (
     <>
-      <Tooltip title={label}>
-        <IconButton onClick={(event) => setAnchor(event.currentTarget)} aria-label={label} aria-haspopup="menu" sx={{ mr: 1 }}>
-          <Badge badgeContent={data.unread} color="error">
+      <Tooltip title={label} describeChild>
+        <IconButton onClick={(event) => setAnchor(event.currentTarget)} aria-haspopup="menu" sx={{ mr: 1 }}>
+          <Box component="span" sx={visuallyHidden}>{label}</Box>
+          <Badge badgeContent={data.unread} color="error" aria-hidden>
             <NotificationsNoneOutlinedIcon />
           </Badge>
         </IconButton>
@@ -83,7 +85,7 @@ export default function MessagesMenu() {
         slotProps={{ paper: { sx: { width: 380, maxWidth: "calc(100vw - 32px)" } } }}
       >
         <Box sx={{ px: 2, py: 1, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <Typography variant="subtitle2">Campaign decisions</Typography>
+          <Typography variant="subtitle2" component="p">Campaign decisions</Typography>
           {data.unread > 0 && <Button size="small" onClick={markAll}>Mark all read</Button>}
         </Box>
         <Divider />

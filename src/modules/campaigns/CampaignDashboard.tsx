@@ -106,7 +106,7 @@ function ApprovalHistory({ events }: { events: ApprovalEvent[] }) {
           <Box component="li" key={item.id} sx={{ display: "flex", gap: 1.25, alignItems: "flex-start" }}>
             <Chip size="small" label={EVENT_LABELS[item.event].label} color={EVENT_LABELS[item.event].color} variant="outlined" sx={{ minWidth: 128 }} />
             <Box sx={{ minWidth: 0 }}>
-              <Typography variant="body2">
+              <Typography variant="body2" sx={{ overflowWrap: "anywhere" }}>
                 <strong>{item.actor}</strong>
                 <Typography component="span" variant="caption" color="text.secondary"> · {utcTime(item.created_at)}{item.run_mode === "LIVE" ? " · LIVE" : ""}</Typography>
               </Typography>
