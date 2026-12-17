@@ -57,6 +57,14 @@ export interface OrderPayment {
   docstatus: number;
 }
 
+/** How a Saleor order is (to be) paid; to_collect is cash still due on delivery. */
+export interface PaymentMethod {
+  kind: "razorpay" | "cod" | "other" | "none";
+  label: string;
+  detail: string | null;
+  to_collect: number | null;
+}
+
 export interface SaleorSide {
   id: string;
   error?: string;
@@ -64,6 +72,7 @@ export interface SaleorSide {
   status?: string;
   charge_status?: string;
   is_paid?: boolean;
+  payment_method?: PaymentMethod;
   total?: number;
   charged?: number;
   refunded?: number;

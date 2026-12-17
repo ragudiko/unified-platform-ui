@@ -19,7 +19,7 @@ import {
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import { useNavigate } from "react-router-dom";
 import { apiErrorMessage } from "../../services/inventoryService";
-import { getOrder, type OrderDetailResponse, type OrderDocument } from "../../services/ordersService";
+import { getOrder, type OrderDetailResponse, type OrderDocument, type PaymentMethod } from "../../services/ordersService";
 import { PanelHeader } from "../inventory/shared";
 import { formatDay, formatMoney, SOURCE_LABELS, statusColor } from "./format";
 
@@ -46,6 +46,8 @@ export default function OrderDetailView({ name }: { name: string }) {
   if (error) return <Stack spacing={2}>{back}<Alert severity="error">{error}</Alert></Stack>;
   if (!order) return <Box sx={{ display: "flex", justifyContent: "center", py: 6 }}><CircularProgress size={28} aria-label="Loading order" /></Box>;
 
+  const paymentMethod = order.saleor?.payment_method;
+
   return (
     <Stack spacing={2}>
       {back}
@@ -57,6 +59,9 @@ export default function OrderDetailView({ name }: { name: string }) {
                 <Typography variant="h6">{order.customer}</Typography>
                 <Chip size="small" label={order.status} color={statusColor(order.status)} variant={order.legacy ? "outlined" : "filled"} />
                 <Chip size="small" variant="outlined" label={order.channel || SOURCE_LABELS[order.source]} />
+                {paymentMethod && paymentMethod.kind !== "none" && (
+                  <Chip size="small" variant="outlined" label={paymentMethod.label} color={paymentMethod.to_collect ? "warning" : "default"} />
+                )}
               </Stack>
               <Typography variant="body2" sx={{ color: "text.secondary", mt: 0.5 }}>
                 {SOURCE_LABELS[order.source]} {order.source === "saleor" ? "order" : "order ID"} {order.reference ?? "—"} · placed {formatDay(order.date)}
@@ -65,6 +70,11 @@ export default function OrderDetailView({ name }: { name: string }) {
             </Box>
             <Box sx={{ textAlign: { md: "right" } }}>
               <Typography variant="h5">{formatMoney(order.grand_total)}</Typography>
+              {paymentMethod?.to_collect ? (
+                <Typography variant="body2" sx={{ color: "warning.main", fontWeight: 600 }}>
+                  Collect {formatMoney(paymentMethod.to_collect)} in cash on delivery
+                </Typography>
+              ) : null}
               {!order.legacy && (
                 <Typography variant="body2" sx={{ color: "text.secondary" }}>
                   {Math.round(order.per_delivered)}% delivered · {Math.round(order.per_billed)}% billed · ERPNext: {order.erpnext_status}
@@ -109,6 +119,7 @@ export default function OrderDetailView({ name }: { name: string }) {
                   <Facts rows={[
                     ["Order", `#${order.saleor.number}`],
                     ["Status", humanise(order.saleor.status)],
+                    ["Payment method", paymentMethodText(order.saleor.payment_method)],
                     ["Payment", `${humanise(order.saleor.charge_status)}${order.saleor.is_paid ? " (paid)" : ""}`],
                     ["Total", formatMoney(order.saleor.total)],
                     ["Charged", formatMoney(order.saleor.charged)],
@@ -297,6 +308,12 @@ function Facts({ rows }: { rows: [string, ReactNode][] }) {
       ))}
     </Box>
   );
+}
+
+/** "Razorpay · card (MasterCard)", "Cash on delivery · to collect on delivery" */
+function paymentMethodText(method: PaymentMethod | undefined): string {
+  if (!method) return "—";
+  return method.detail ? `${method.label} · ${method.detail}` : method.label;
 }
 
 /** "PARTIALLY_RETURNED" -> "Partially returned" */
