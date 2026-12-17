@@ -95,7 +95,7 @@ function Shell() {
             {MODULE_ROUTES.map((route) => (
               <Route
                 key={route.path}
-                path={route.tabs ? `/${route.path}/:tab?` : `/${route.path}`}
+                path={route.tabs || route.detail ? `/${route.path}/:tab?` : `/${route.path}`}
                 element={can(...route.roles) ? route.element : <NoAccess label={route.label} roles={[...new Set<Role>(["admin", ...route.roles])].map((role) => ROLE_LABELS[role])} />}
               />
             ))}

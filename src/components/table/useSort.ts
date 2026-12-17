@@ -58,6 +58,21 @@ export function sortRows<T, K extends string>(
     .map((entry) => entry.row);
 }
 
+/**
+ * The sort after clicking `key`: its `first` direction, then the other one, then
+ * back to `initial` (null = the rows' own order).
+ */
+export function nextSort<K extends string>(
+  current: SortState<K> | null,
+  key: K,
+  first: SortDirection = "asc",
+  initial: SortState<K> | null = null,
+): SortState<K> | null {
+  if (!current || current.key !== key) return { key, direction: first };
+  if (current.direction === first) return { key, direction: first === "asc" ? "desc" : "asc" };
+  return initial && initial.key !== key ? initial : null;
+}
+
 interface SortOptions<K extends string> {
   initial?: SortState<K> | null;
   onChange?: () => void;
@@ -79,12 +94,7 @@ export function useSortState<K extends string>(
 
   const toggle = useCallback(
     (key: K) => {
-      const first = columns[key].first ?? "asc";
-      let next: SortState<K> | null;
-      if (!sort || sort.key !== key) next = { key, direction: first };
-      else if (sort.direction === first) next = { key, direction: first === "asc" ? "desc" : "asc" };
-      else next = initial && initial.key !== key ? initial : null;
-      setSort(next);
+      setSort(nextSort(sort, key, columns[key].first ?? "asc", initial));
       onChange?.();
     },
     [columns, sort, initial, onChange],
