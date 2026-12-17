@@ -3,6 +3,7 @@ import CampaignIcon from "@mui/icons-material/Campaign";
 import CloudUploadOutlinedIcon from "@mui/icons-material/CloudUploadOutlined";
 import GroupsOutlinedIcon from "@mui/icons-material/GroupsOutlined";
 import Inventory2OutlinedIcon from "@mui/icons-material/Inventory2Outlined";
+import ReceiptLongOutlinedIcon from "@mui/icons-material/ReceiptLongOutlined";
 import SyncProblemOutlinedIcon from "@mui/icons-material/SyncProblemOutlined";
 import { INVENTORY_TABS } from "../modules/inventory/tabs";
 import { ALL_ROLES, type Role } from "./auth/roles";
@@ -11,6 +12,7 @@ import {
   CustomerIntelligenceDashboard,
   InventoryDashboard,
   MigrationDashboard,
+  OrdersDashboard,
   OrderSyncDashboard,
 } from "./moduleViews";
 
@@ -21,6 +23,8 @@ export interface ModuleRoute {
   element: ReactNode;
   // Sub-pages addressed as /<path>/<key> (shown in the breadcrumb).
   tabs?: readonly { key: string; label: string }[];
+  // A record addressed as /<path>/<id> (e.g. one order), shown in the breadcrumb as the id.
+  detail?: boolean;
   // Roles that see the module (Admin always does). Actions inside check their own roles.
   roles: readonly Role[];
 }
@@ -36,6 +40,7 @@ export const NAV_SECTIONS: NavSection[] = [
     title: "Platform modules",
     items: [
       { path: "inventory", label: "Inventory Operations", icon: <Inventory2OutlinedIcon />, element: <InventoryDashboard />, tabs: INVENTORY_TABS, roles: ALL_ROLES },
+      { path: "orders", label: "Orders", icon: <ReceiptLongOutlinedIcon />, element: <OrdersDashboard />, detail: true, roles: ALL_ROLES },
       { path: "order-sync", label: "Order Sync", icon: <SyncProblemOutlinedIcon />, element: <OrderSyncDashboard />, roles: ["operations", "viewer"] },
       { path: "customers", label: "Customer Intelligence", icon: <GroupsOutlinedIcon />, element: <CustomerIntelligenceDashboard />, roles: ["marketing", "approver", "viewer"] },
       { path: "migration", label: "Data Migration", icon: <CloudUploadOutlinedIcon />, element: <MigrationDashboard />, roles: ["admin"] },
@@ -59,7 +64,8 @@ export function describePath(pathname: string) {
   for (const section of NAV_SECTIONS) {
     const route = section.items.find((item) => item.path === first);
     if (route) {
-      const tab = route.tabs?.find((t) => t.key === second);
+      const tab = route.tabs?.find((t) => t.key === second)
+        ?? (route.detail && second ? { key: second, label: decodeURIComponent(second) } : undefined);
       return { section, route, tab };
     }
   }
