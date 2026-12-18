@@ -28,15 +28,18 @@ import {
 import RefreshOutlinedIcon from "@mui/icons-material/RefreshOutlined";
 import ReplayOutlinedIcon from "@mui/icons-material/ReplayOutlined";
 import SyncProblemOutlinedIcon from "@mui/icons-material/SyncProblemOutlined";
+import SmartToyOutlinedIcon from "@mui/icons-material/SmartToyOutlined";
 import { apiErrorMessage } from "../../services/inventoryService";
 import {
   getOrderSyncFailures,
+  getTriageNotes,
   retryOrderSyncFailure,
   type FailedOrderSync,
   type FailedReturnSync,
   type FailureKind,
   type OrderSyncFailures,
   type RetryPolicy,
+  type TriageNote,
 } from "../../services/orderSyncService";
 import { EmptyState, PanelHeader, StatCard } from "../inventory/shared";
 import { formatDateTime, formatNumber } from "../inventory/format";
@@ -194,6 +197,42 @@ function FailureTable<T extends { id: number }>({
   );
 }
 
+/** What the Sync-failure triage agent wrote for recent alerts. Suggestions only: people decide and retry. */
+function TriageNotes({ notes, error }: { notes: TriageNote[] | null; error: string | null }) {
+  return (
+    <Card variant="outlined" sx={{ mb: 2 }}>
+      <CardContent>
+        <PanelHeader
+          title="AI triage notes"
+          description="When a sync alert is raised, the triage agent reads the failure and writes a likely cause and a next step. Suggested by AI: check before acting."
+        />
+        {error && <Alert severity="warning">{error}</Alert>}
+        {!error && notes && notes.length === 0 && <EmptyState>No triage notes yet. The agent writes one for each sync alert.</EmptyState>}
+        {!error && notes && notes.length > 0 && (
+          <Stack spacing={1.5} divider={<Box sx={{ borderTop: 1, borderColor: "divider" }} />}>
+            {notes.map((note) => (
+              <Box key={note.id}>
+                <Stack direction="row" spacing={1} sx={{ alignItems: "center", mb: 0.5, flexWrap: "wrap", rowGap: 0.5 }}>
+                  <SmartToyOutlinedIcon fontSize="small" color="action" aria-hidden />
+                  <Typography variant="subtitle2" component="h3">{note.alert_title || "Sync alert"}</Typography>
+                  <Typography variant="caption" color="text.secondary">{formatDateTime(note.created_at)}</Typography>
+                  <Chip size="small" variant="outlined" label="Suggested by AI" />
+                </Stack>
+                <Typography variant="body2" sx={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{note.explanation}</Typography>
+                <Tooltip title={<Box sx={{ whiteSpace: "pre-wrap" }}>{note.alert_text}</Box>}>
+                  <Typography variant="caption" color="text.secondary" component="p" noWrap sx={{ mt: 0.5, maxWidth: 760, cursor: "help" }}>
+                    Alert: {note.alert_text}
+                  </Typography>
+                </Tooltip>
+              </Box>
+            ))}
+          </Stack>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 function retryOutcome(result: Record<string, unknown>): string {
   const status = String(result.status ?? "done").replace(/_/g, " ");
   const salesOrder = result.erpnext_sales_order_id ? ` (${String(result.erpnext_sales_order_id)})` : "";
@@ -209,6 +248,8 @@ export default function OrderSyncDashboard() {
   const canRetry = useAuth().can("operations");
   const [retrying, setRetrying] = useState(false);
   const [toast, setToast] = useState<Toast>(null);
+  const [notes, setNotes] = useState<TriageNote[] | null>(null);
+  const [notesError, setNotesError] = useState<string | null>(null);
 
   const reload = useCallback(() => {
     setLoading(true);
@@ -228,6 +269,15 @@ export default function OrderSyncDashboard() {
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
+      });
+    getTriageNotes()
+      .then((result) => {
+        if (cancelled) return;
+        setNotes(result);
+        setNotesError(null);
+      })
+      .catch((cause) => {
+        if (!cancelled) setNotesError(apiErrorMessage(cause, "Could not load the AI triage notes."));
       });
     return () => {
       cancelled = true;
@@ -364,6 +414,8 @@ export default function OrderSyncDashboard() {
           />
         </>
       )}
+
+      <TriageNotes notes={notes} error={notesError} />
 
       <Dialog open={Boolean(pending)} onClose={() => (retrying ? undefined : setPending(null))} aria-labelledby="retry-title">
         <DialogTitle id="retry-title">{pending?.title}</DialogTitle>

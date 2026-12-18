@@ -38,6 +38,21 @@ export interface OrderSyncFailures {
 
 export type FailureKind = "orders" | "returns";
 
+/** An explanation the Sync-failure triage agent (n8n) wrote for an alert. Suggested by AI: check before acting. */
+export interface TriageNote {
+  id: number;
+  alert_title: string | null;
+  alert_text: string;
+  explanation: string;
+  n8n_execution_id: string | null;
+  created_at: string;
+}
+
+export async function getTriageNotes(limit = 20): Promise<TriageNote[]> {
+  const { data } = await api.get<{ notes: TriageNote[] }>("/api/order-sync/triage-notes", { params: { limit } });
+  return data.notes;
+}
+
 export async function getOrderSyncFailures(): Promise<OrderSyncFailures> {
   const { data } = await api.get<OrderSyncFailures>("/api/order-sync/failures");
   return data;
