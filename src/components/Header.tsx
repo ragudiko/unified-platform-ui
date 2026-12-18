@@ -8,6 +8,7 @@ import { describePath } from "../app/routes";
 import { useAuth } from "../app/auth/useAuth";
 import { ROLE_NAMES } from "../app/auth/roles";
 import MessagesMenu from "./MessagesMenu";
+import AssistantPanel from "./AssistantPanel";
 import { visuallyHidden } from "./a11y/visuallyHidden";
 
 /** "Meera Marketing (test)" -> "MM": first letters of the first and last words that start with a letter. */
@@ -78,6 +79,7 @@ export default function Header({ onMenuClick }: { onMenuClick: () => void }) {
           </Box>
         </Box>
         <Box sx={{ display: "flex", alignItems: "center" }}>
+          <AssistantPanel />
           <MessagesMenu />
           <UserMenu />
         </Box>
