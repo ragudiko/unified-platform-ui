@@ -38,6 +38,11 @@ export interface OrderSyncFailures {
 
 export type FailureKind = "orders" | "returns";
 
+/** Closes a failure that cannot or need not be retried (e.g. the order was deleted in Saleor); a reason is required. */
+export async function dismissOrderSyncFailure(kind: FailureKind, id: number, reason: string): Promise<void> {
+  await api.post(`/api/order-sync/failures/${kind}/${id}/dismiss`, { reason });
+}
+
 /** An explanation the Sync-failure triage agent (n8n) wrote for an alert. Suggested by AI: check before acting. */
 export interface TriageNote {
   id: number;

@@ -22,15 +22,18 @@ import {
   TableHead,
   TablePagination,
   TableRow,
+  TextField,
   Tooltip,
   Typography,
 } from "@mui/material";
 import RefreshOutlinedIcon from "@mui/icons-material/RefreshOutlined";
 import ReplayOutlinedIcon from "@mui/icons-material/ReplayOutlined";
+import DoNotDisturbOnOutlinedIcon from "@mui/icons-material/DoNotDisturbOnOutlined";
 import SyncProblemOutlinedIcon from "@mui/icons-material/SyncProblemOutlined";
 import SmartToyOutlinedIcon from "@mui/icons-material/SmartToyOutlined";
 import { apiErrorMessage } from "../../services/inventoryService";
 import {
+  dismissOrderSyncFailure,
   getOrderSyncFailures,
   getTriageNotes,
   retryOrderSyncFailure,
@@ -50,6 +53,7 @@ import { useSort, type SortColumns, type SortDirection, type SortValue } from ".
 
 type Toast = { message: string; severity: "success" | "error" } | null;
 type PendingRetry = { kind: FailureKind; id: number; title: string; effect: string } | null;
+type PendingDismiss = { kind: FailureKind; id: number; label: string } | null;
 
 const EVENT_LABEL: Record<string, string> = {
   ORDER_CONFIRMED: "Order confirmation",
@@ -249,6 +253,9 @@ export default function OrderSyncDashboard() {
   const [retrying, setRetrying] = useState(false);
   const [toast, setToast] = useState<Toast>(null);
   const [notes, setNotes] = useState<TriageNote[] | null>(null);
+  const [dismissing, setDismissing] = useState<PendingDismiss>(null);
+  const [dismissReason, setDismissReason] = useState("");
+  const [dismissBusy, setDismissBusy] = useState(false);
   const [notesError, setNotesError] = useState<string | null>(null);
 
   const reload = useCallback(() => {
@@ -299,6 +306,26 @@ export default function OrderSyncDashboard() {
     }
   };
 
+  const openDismiss = (target: NonNullable<PendingDismiss>) => {
+    setDismissReason("");
+    setDismissing(target);
+  };
+
+  const runDismiss = async () => {
+    if (!dismissing) return;
+    setDismissBusy(true);
+    try {
+      await dismissOrderSyncFailure(dismissing.kind, dismissing.id, dismissReason.trim());
+      setToast({ message: `${dismissing.label}: dismissed.`, severity: "success" });
+      setDismissing(null);
+      reload();
+    } catch (cause) {
+      setToast({ message: apiErrorMessage(cause, "The failure could not be dismissed."), severity: "error" });
+    } finally {
+      setDismissBusy(false);
+    }
+  };
+
   const orders = data?.orders ?? [];
   const returns = data?.returns ?? [];
   const needAttention = [...orders, ...returns].filter((row) => !row.auto_retry).length;
@@ -328,7 +355,7 @@ export default function OrderSyncDashboard() {
           Refresh
         </Button>
       </Stack>
-      <RoleHint allowed={["operations"]} action="Retrying a failed sync" />
+      <RoleHint allowed={["operations"]} action="Retrying or dismissing a failed sync" />
       {loading && <LinearProgress sx={{ mb: 1 }} aria-label="Loading failures" />}
       {error && (
         <Alert severity="error" sx={{ mb: 2 }} action={<Button color="inherit" size="small" onClick={reload}>Try again</Button>}>
@@ -353,6 +380,7 @@ export default function OrderSyncDashboard() {
                 <TableCell sx={{ whiteSpace: "nowrap" }}>{formatDateTime(row.updated_at)}</TableCell>
                 <TableCell><RetryState auto={row.auto_retry} /></TableCell>
                 <TableCell align="right">
+                  <Stack direction="row" spacing={1} sx={{ justifyContent: "flex-end" }}>
                   <Tooltip title={row.retryable ? "" : "Saleor resends this event itself"}>
                     <span>
                       <Button
@@ -373,6 +401,16 @@ export default function OrderSyncDashboard() {
                       </Button>
                     </span>
                   </Tooltip>
+                  <Button
+                    size="small"
+                    color="inherit"
+                    startIcon={<DoNotDisturbOnOutlinedIcon />}
+                    disabled={!canRetry}
+                    onClick={() => openDismiss({ kind: "orders", id: row.id, label: `Order #${row.saleor_order_number ?? "?"}` })}
+                  >
+                    Dismiss
+                  </Button>
+                  </Stack>
                 </TableCell>
               </TableRow>
             )}
@@ -392,6 +430,7 @@ export default function OrderSyncDashboard() {
                 <TableCell sx={{ whiteSpace: "nowrap" }}>{formatDateTime(row.updated_at)}</TableCell>
                 <TableCell><RetryState auto={row.auto_retry} /></TableCell>
                 <TableCell align="right">
+                  <Stack direction="row" spacing={1} sx={{ justifyContent: "flex-end" }}>
                   <Button
                     size="small"
                     variant="outlined"
@@ -408,6 +447,16 @@ export default function OrderSyncDashboard() {
                   >
                     Retry
                   </Button>
+                  <Button
+                    size="small"
+                    color="inherit"
+                    startIcon={<DoNotDisturbOnOutlinedIcon />}
+                    disabled={!canRetry}
+                    onClick={() => openDismiss({ kind: "returns", id: row.id, label: `Return on ${row.erp_sales_order_id ?? "this order"}` })}
+                  >
+                    Dismiss
+                  </Button>
+                  </Stack>
                 </TableCell>
               </TableRow>
             )}
@@ -429,6 +478,39 @@ export default function OrderSyncDashboard() {
           <Button onClick={() => setPending(null)} disabled={retrying}>Cancel</Button>
           <Button variant="contained" onClick={runRetry} disabled={retrying} startIcon={<ReplayOutlinedIcon />}>
             {retrying ? "Retrying…" : "Retry now"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={Boolean(dismissing)} onClose={() => (dismissBusy ? undefined : setDismissing(null))} aria-labelledby="dismiss-title" fullWidth maxWidth="sm">
+        <DialogTitle id="dismiss-title">Dismiss: {dismissing?.label}?</DialogTitle>
+        <DialogContent>
+          <DialogContentText sx={{ mb: 2 }}>
+            Use this when the sync cannot or need not succeed, for example when the order was deleted in Saleor or the
+            record was fixed in ERPNext by hand. It leaves this list and the automatic retry; your name, the time and the
+            reason are kept. If Saleor sends the event again, it is still processed.
+          </DialogContentText>
+          <TextField
+            autoFocus
+            fullWidth
+            multiline
+            minRows={2}
+            label="Reason"
+            value={dismissReason}
+            onChange={(event) => setDismissReason(event.target.value)}
+            helperText="At least 5 characters, e.g. Order deleted in Saleor (test order)."
+            slotProps={{ htmlInput: { maxLength: 1000 } }}
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDismissing(null)} disabled={dismissBusy}>Cancel</Button>
+          <Button
+            variant="contained"
+            onClick={runDismiss}
+            disabled={dismissBusy || dismissReason.trim().length < 5}
+            startIcon={<DoNotDisturbOnOutlinedIcon />}
+          >
+            {dismissBusy ? "Dismissing…" : "Dismiss"}
           </Button>
         </DialogActions>
       </Dialog>
