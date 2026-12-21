@@ -1,7 +1,8 @@
 import axios from "axios";
 
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || "http://localhost:8060",
+  // Empty (production build): the API is on the same site as the UI. Unset: local service.
+  baseURL: import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8060",
   timeout: 30000,
   // The session is an httpOnly cookie set by /api/auth/login.
   withCredentials: true,
