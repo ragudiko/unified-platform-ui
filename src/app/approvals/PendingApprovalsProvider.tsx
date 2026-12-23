@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { getCampaignApprovals, getCampaignRunMode, type CampaignApproval } from "../../services/campaignService";
+import { listOrderApprovals } from "../../services/orderApprovalService";
 import { useAuth } from "../auth/useAuth";
 import { PendingApprovalsContext } from "./usePendingApprovals";
 
 const POLL_MS = 60_000;
 
-/** One poll of the pending approval requests for the whole app (sidebar badge, notice, campaign page). */
+/** One poll of the pending approval requests for the whole app (sidebar badges, notice, campaign and order pages). */
 export default function PendingApprovalsProvider({ children }: { children: ReactNode }) {
   const { user, can } = useAuth();
   const isApprover = can("approver");
+  const isOrderApprover = can("order_approver");
+  const [orderPending, setOrderPending] = useState(0);
   const me = user?.user;
   const [rows, setRows] = useState<CampaignApproval[]>([]);
   const [mode, setMode] = useState<"DRY_RUN" | "LIVE" | null>(null);
@@ -40,6 +43,24 @@ export default function PendingApprovalsProvider({ children }: { children: React
     };
   }, [isApprover, tick]);
 
+  useEffect(() => {
+    if (!isOrderApprover) return;
+    let active = true;
+    const load = () => {
+      listOrderApprovals("PENDING")
+        .then((result) => { if (active) setOrderPending(result.pending); })
+        .catch(() => { /* the connection banner reports an unreachable service */ });
+    };
+    load();
+    const timer = window.setInterval(load, POLL_MS);
+    window.addEventListener("focus", load);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", load);
+    };
+  }, [isOrderApprover, tick]);
+
   const value = useMemo(() => ({
     pending: isApprover
       ? rows
@@ -48,8 +69,9 @@ export default function PendingApprovalsProvider({ children }: { children: React
           .filter((row) => !mode || !row.run_mode || row.run_mode === mode)
           .sort((a, b) => a.requested_at.localeCompare(b.requested_at))
       : [],
+    orderPending: isOrderApprover ? orderPending : 0,
     refresh,
-  }), [isApprover, rows, me, mode, refresh]);
+  }), [isApprover, isOrderApprover, rows, orderPending, me, mode, refresh]);
 
   return <PendingApprovalsContext.Provider value={value}>{children}</PendingApprovalsContext.Provider>;
 }

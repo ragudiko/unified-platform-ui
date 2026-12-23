@@ -1,4 +1,5 @@
 import api from "./api";
+import type { OrderApproval } from "./orderApprovalService";
 
 export type OrderSource = "saleor" | "legacy" | "erpnext";
 
@@ -98,6 +99,7 @@ export interface OrderDetailResponse extends Omit<OrderRow, "flags"> {
   payments: OrderPayment[];
   saleor: SaleorSide | null;
   sync: { kind: "order" | "fulfilment" | "return"; event: string; status: string; error: string | null; retries: number | null; at: string }[];
+  approval: OrderApproval | null; // high-value order approval (BR-WRK-04)
   flags: OrderFlag[];
   timeline: { date: string; kind: string; title: string; doc: string | null }[];
 }

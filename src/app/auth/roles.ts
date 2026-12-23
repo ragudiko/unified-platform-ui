@@ -8,6 +8,7 @@ export const ROLE_LABELS: Record<Role, string> = {
   operations: "UCP Operations",
   marketing: "UCP Marketing",
   approver: "UCP Campaign Approver",
+  order_approver: "UCP Order Approver",
   viewer: "UCP Viewer",
 };
 
@@ -17,11 +18,12 @@ export const ROLE_NAMES: Record<Role, string> = {
   operations: "Operations",
   marketing: "Marketing",
   approver: "Campaign Approver",
+  order_approver: "Order Approver",
   viewer: "Viewer",
 };
 
 /** Every signed-in role may look at dashboards. */
-export const ALL_ROLES: Role[] = ["admin", "operations", "marketing", "approver", "viewer"];
+export const ALL_ROLES: Role[] = ["admin", "operations", "marketing", "approver", "order_approver", "viewer"];
 
 /** Admin may do everything; otherwise the user needs one of `allowed`. */
 export function hasRole(roles: readonly Role[] | undefined, allowed: readonly Role[]): boolean {

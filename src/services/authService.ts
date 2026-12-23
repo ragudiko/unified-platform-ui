@@ -1,6 +1,6 @@
 import api from "./api";
 
-export type Role = "admin" | "operations" | "marketing" | "approver" | "viewer";
+export type Role = "admin" | "operations" | "marketing" | "approver" | "order_approver" | "viewer";
 
 export interface CurrentUser {
   user: string;
