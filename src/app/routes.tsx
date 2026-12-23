@@ -6,6 +6,7 @@ import Inventory2OutlinedIcon from "@mui/icons-material/Inventory2Outlined";
 import ReceiptLongOutlinedIcon from "@mui/icons-material/ReceiptLongOutlined";
 import SyncProblemOutlinedIcon from "@mui/icons-material/SyncProblemOutlined";
 import { INVENTORY_TABS } from "../modules/inventory/tabs";
+import { ORDER_TABS } from "../modules/orders/tabs";
 import { ALL_ROLES, type Role } from "./auth/roles";
 import {
   CampaignDashboard,
@@ -40,7 +41,7 @@ export const NAV_SECTIONS: NavSection[] = [
     title: "Platform modules",
     items: [
       { path: "inventory", label: "Inventory Operations", icon: <Inventory2OutlinedIcon />, element: <InventoryDashboard />, tabs: INVENTORY_TABS, roles: ALL_ROLES },
-      { path: "orders", label: "Orders", icon: <ReceiptLongOutlinedIcon />, element: <OrdersDashboard />, detail: true, roles: ALL_ROLES },
+      { path: "orders", label: "Orders", icon: <ReceiptLongOutlinedIcon />, element: <OrdersDashboard />, tabs: ORDER_TABS, detail: true, roles: ALL_ROLES },
       { path: "order-sync", label: "Order Sync", icon: <SyncProblemOutlinedIcon />, element: <OrderSyncDashboard />, roles: ["operations", "viewer"] },
       { path: "customers", label: "Customer Intelligence", icon: <GroupsOutlinedIcon />, element: <CustomerIntelligenceDashboard />, roles: ["marketing", "approver", "viewer"] },
       { path: "migration", label: "Data Migration", icon: <CloudUploadOutlinedIcon />, element: <MigrationDashboard />, roles: ["admin"] },

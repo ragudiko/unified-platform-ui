@@ -14,7 +14,8 @@ export default function Sidebar({ mobileOpen, onClose }: { mobileOpen: boolean; 
   const isDesktop = useMediaQuery(theme.breakpoints.up("md"));
   const { pathname } = useLocation();
   const { can } = useAuth();
-  const pendingApprovals = usePendingApprovals().pending.length;
+  const { pending, orderPending } = usePendingApprovals();
+  const pendingApprovals = pending.length;
   const sections = NAV_SECTIONS
     .map((section) => ({ ...section, items: section.items.filter((item) => can(...item.roles)) }))
     .filter((section) => section.items.length > 0);
@@ -46,7 +47,8 @@ export default function Sidebar({ mobileOpen, onClose }: { mobileOpen: boolean; 
             <List disablePadding sx={{ mt: 0.75 }}>
               {section.items.map((item) => {
                 const selected = pathname === `/${item.path}` || pathname.startsWith(`/${item.path}/`);
-                const badge = item.path === "campaigns" ? pendingApprovals : 0;
+                const badge = item.path === "campaigns" ? pendingApprovals : item.path === "orders" ? orderPending : 0;
+                const what = item.path === "orders" ? "order" : "campaign";
                 return (
                   <ListItem key={item.path} disablePadding>
                   <ListItemButton
@@ -65,11 +67,11 @@ export default function Sidebar({ mobileOpen, onClose }: { mobileOpen: boolean; 
                           badgeContent={badge}
                           color="warning"
                           aria-hidden
-                          title={`${badge} campaign${badge === 1 ? "" : "s"} waiting for your approval`}
+                          title={`${badge} ${what}${badge === 1 ? "" : "s"} waiting for your approval`}
                           sx={{ mr: 1.5 }}
                         />
                         <Box component="span" sx={visuallyHidden}>
-                          {`, ${badge} campaign${badge === 1 ? "" : "s"} waiting for your approval`}
+                          {`, ${badge} ${what}${badge === 1 ? "" : "s"} waiting for your approval`}
                         </Box>
                       </>
                     )}

@@ -7,6 +7,7 @@ import {
   CardContent,
   Chip,
   CircularProgress,
+  Snackbar,
   Stack,
   Table,
   TableBody,
@@ -21,6 +22,9 @@ import { useNavigate } from "react-router-dom";
 import { apiErrorMessage } from "../../services/inventoryService";
 import { getOrder, type OrderDetailResponse, type OrderDocument, type PaymentMethod } from "../../services/ordersService";
 import { PanelHeader } from "../inventory/shared";
+import { useAuth } from "../../app/auth/useAuth";
+import { usePendingApprovals } from "../../app/approvals/usePendingApprovals";
+import OrderDecisionDialog, { type Decision } from "./OrderDecisionDialog";
 import { formatDay, formatMoney, SOURCE_LABELS, statusColor } from "./format";
 
 /** One order's journey: header, exceptions, timeline, the Saleor side, lines and every linked document. */
@@ -28,6 +32,11 @@ export default function OrderDetailView({ name }: { name: string }) {
   const navigate = useNavigate();
   const [order, setOrder] = useState<OrderDetailResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [decision, setDecision] = useState<Decision | null>(null);
+  const [toast, setToast] = useState<{ message: string; severity: "success" | "error" } | null>(null);
+  const canDecide = useAuth().can("order_approver");
+  const { refresh: refreshBadge } = usePendingApprovals();
 
   useEffect(() => {
     let cancelled = false;
@@ -35,7 +44,7 @@ export default function OrderDetailView({ name }: { name: string }) {
       .then((result) => { if (!cancelled) { setOrder(result); setError(null); } })
       .catch((cause: unknown) => { if (!cancelled) setError(apiErrorMessage(cause)); });
     return () => { cancelled = true; };
-  }, [name]);
+  }, [name, reloadKey]);
 
   // Back keeps the list's filters and page (they are in its URL).
   const back = (
@@ -85,6 +94,13 @@ export default function OrderDetailView({ name }: { name: string }) {
           {order.flags.length > 0 && (
             <Stack spacing={1} sx={{ mt: 2 }}>
               {order.flags.map((flag) => <Alert key={flag.text} severity={flag.level}>{flag.text}</Alert>)}
+            </Stack>
+          )}
+          {order.approval?.status === "PENDING" && (
+            <Stack direction="row" spacing={1} sx={{ mt: 1.5, alignItems: "center", flexWrap: "wrap", rowGap: 1 }}>
+              <Button variant="contained" disabled={!canDecide} onClick={() => setDecision("approve")}>Approve order</Button>
+              <Button color="error" disabled={!canDecide} onClick={() => setDecision("reject")}>Reject</Button>
+              {!canDecide && <Typography variant="body2" color="text.secondary">Needs the UCP Order Approver role in ERPNext.</Typography>}
             </Stack>
           )}
         </CardContent>
@@ -255,6 +271,18 @@ export default function OrderDetailView({ name }: { name: string }) {
           </CardContent>
         </Card>
       )}
+      <OrderDecisionDialog
+        approval={decision ? order.approval : null}
+        decision={decision ?? "approve"}
+        onClose={() => setDecision(null)}
+        onDone={(message, severity) => {
+          setToast({ message, severity });
+          if (severity === "success") { setDecision(null); setReloadKey((key) => key + 1); refreshBadge(); }
+        }}
+      />
+      <Snackbar open={Boolean(toast)} autoHideDuration={8000} onClose={() => setToast(null)} anchorOrigin={{ vertical: "bottom", horizontal: "right" }}>
+        {toast ? <Alert severity={toast.severity} variant="filled" onClose={() => setToast(null)} sx={{ width: "100%" }}>{toast.message}</Alert> : undefined}
+      </Snackbar>
     </Stack>
   );
 }
