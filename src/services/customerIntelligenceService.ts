@@ -31,6 +31,8 @@ export interface CustomerSegmentationResult {
   customers: number;
   k: number;
   dry_run: boolean;
+  /** The snapshot date a live run used (ISO date). */
+  snapshot_date?: string | null;
   segment_summary: CustomerSegmentSummary[];
   customer_segment_summary: CustomerSegment[];
 }
@@ -56,5 +58,19 @@ export async function getStoredCustomerSegments(): Promise<CustomerSegmentationR
   const response = await api.get<CustomerSegmentationResult>(
     "/api/customer-intelligence/segments/stored",
   );
+  return response.data;
+}
+
+export interface CustomerIntelligenceDates {
+  /** What a run without a date uses: the end of the migrated history until live orders cover window_days. */
+  default_snapshot_date: string | null;
+  history_end: string | null;
+  live_start: string | null;
+  latest_order: string | null;
+  window_days: number;
+}
+
+export async function getCustomerIntelligenceDates(): Promise<CustomerIntelligenceDates> {
+  const response = await api.get<CustomerIntelligenceDates>("/api/customer-intelligence/dates");
   return response.data;
 }
