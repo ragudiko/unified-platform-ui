@@ -26,6 +26,8 @@ export interface CustomerSegment {
 
 export interface CustomerSegmentationResult {
   generated_at: string;
+  /** "stored": the segments the last scoring run wrote to ERPNext customers; absent: a live run. */
+  source?: "stored";
   customers: number;
   k: number;
   dry_run: boolean;
@@ -45,6 +47,14 @@ export async function runCustomerSegmentation(
     "/api/customer-intelligence/segments",
     request,
     { timeout: 600_000 },
+  );
+  return response.data;
+}
+
+/** Segments stored on ERPNext customers by the last scoring run (fast; no data_insights_ai needed). */
+export async function getStoredCustomerSegments(): Promise<CustomerSegmentationResult> {
+  const response = await api.get<CustomerSegmentationResult>(
+    "/api/customer-intelligence/segments/stored",
   );
   return response.data;
 }
