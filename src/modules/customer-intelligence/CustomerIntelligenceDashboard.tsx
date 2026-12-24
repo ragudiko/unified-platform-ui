@@ -56,10 +56,23 @@ const formatNumber = (value: number | null | undefined, digits = 0) =>
 const formatDate = (iso: string) =>
   new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+const daysBetween = (fromIso: string, toIso: string) =>
+  Math.round((Date.parse(`${toIso}T00:00:00Z`) - Date.parse(`${fromIso}T00:00:00Z`)) / DAY_MS);
+
 /** Why a snapshot after the default date misleads; null when the date is fine. */
 function lateSnapshotWarning(snapshotDate: string, dates: CustomerIntelligenceDates | null): string | null {
   const limit = dates?.default_snapshot_date;
   if (!dates || !limit || !snapshotDate || snapshotDate <= limit) return null;
+  const gap = daysBetween(limit, snapshotDate);
+  const beforeLiveOrders = !dates.live_start || snapshotDate < dates.live_start;
+  if (gap < dates.window_days && beforeLiveOrders) {
+    // A short gap with no orders in it: every recency grows by the gap, nothing else changes.
+    return (
+      `There are no orders between ${formatDate(limit)} and ${formatDate(snapshotDate)}. This snapshot adds ` +
+      `${gap} ${gap === 1 ? "day" : "days"} to every customer's recency and finds nothing new.`
+    );
+  }
   const live = dates.live_start
     ? ` Live orders began on ${formatDate(dates.live_start)} and cover fewer than ${dates.window_days} days, too few to analyse on their own.`
     : "";
@@ -315,6 +328,13 @@ export default function CustomerIntelligenceDashboard() {
 
       {result && (
         <>
+          {result.source !== "stored" && (
+            <Alert severity="info" variant="outlined" sx={{ mb: 2 }}>
+              {analyzedSnapshotDate ? `Analysis as of ${formatDate(analyzedSnapshotDate)}, shown` : "Analysis shown"} on this
+              page only. Nothing in ERPNext was changed: customer segments, Mautic and campaigns still use the last
+              scoring run.
+            </Alert>
+          )}
           <Stack
             direction={{ xs: "column", sm: "row" }}
             spacing={1.5}
