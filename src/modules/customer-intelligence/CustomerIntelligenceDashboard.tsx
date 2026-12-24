@@ -26,8 +26,10 @@ import {
 import InsightsOutlinedIcon from "@mui/icons-material/InsightsOutlined";
 import PlayArrowOutlinedIcon from "@mui/icons-material/PlayArrowOutlined";
 import {
+  getCustomerIntelligenceDates,
   getStoredCustomerSegments,
   runCustomerSegmentation,
+  type CustomerIntelligenceDates,
   type CustomerSegment,
   type CustomerSegmentationResult,
 } from "../../services/customerIntelligenceService";
@@ -50,6 +52,23 @@ const formatNumber = (value: number | null | undefined, digits = 0) =>
         maximumFractionDigits: digits,
       }).format(value);
 
+// ISO date (yyyy-mm-dd) as a readable local date, without a time-zone shift.
+const formatDate = (iso: string) =>
+  new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+
+/** Why a snapshot after the default date misleads; null when the date is fine. */
+function lateSnapshotWarning(snapshotDate: string, dates: CustomerIntelligenceDates | null): string | null {
+  const limit = dates?.default_snapshot_date;
+  if (!dates || !limit || !snapshotDate || snapshotDate <= limit) return null;
+  const live = dates.live_start
+    ? ` Live orders began on ${formatDate(dates.live_start)} and cover fewer than ${dates.window_days} days, too few to analyse on their own.`
+    : "";
+  return (
+    `The order history ends on ${formatDate(limit)}.${live} A snapshot after ${formatDate(limit)} counts every day ` +
+    "since then as inactivity, so most customers will look at risk or lost."
+  );
+}
+
 const BUSINESS_SEGMENTS = [
   { segment: "Champions/VIP", segment_priority: 1 },
   { segment: "At-Risk High-Value", segment_priority: 2 },
@@ -67,6 +86,7 @@ export default function CustomerIntelligenceDashboard() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [isLoadingStored, setIsLoadingStored] = useState(true);
+  const [dates, setDates] = useState<CustomerIntelligenceDates | null>(null);
   const [search, setSearch] = useState("");
   const [segmentFilter, setSegmentFilter] = useState("all");
   const [page, setPage] = useState(0);
@@ -101,6 +121,7 @@ export default function CustomerIntelligenceDashboard() {
       return matchesSearch && matchesSegment;
     });
   }, [customers, search, segmentFilter]);
+  const snapshotWarning = lateSnapshotWarning(snapshotDate, dates);
   const customerSort = useSort(filteredCustomers, CUSTOMER_SORT, { onChange: () => setPage(0) });
 
   useEffect(() => {
@@ -120,6 +141,23 @@ export default function CustomerIntelligenceDashboard() {
     };
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    getCustomerIntelligenceDates()
+      .then((loaded) => {
+        if (!active) return;
+        setDates(loaded);
+        // Fill in the default unless the user already picked a date.
+        setSnapshotDate((current) => current || loaded.default_snapshot_date || "");
+      })
+      .catch(() => {
+        // Without the dates the field stays blank; a run without a date uses the same default.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const handleRunAnalysis = async () => {
     setIsRunning(true);
     setError(null);
@@ -131,7 +169,7 @@ export default function CustomerIntelligenceDashboard() {
         ...(snapshotDate ? { snapshot_date: snapshotDate } : {}),
       });
       setResult(analysis);
-      setAnalyzedSnapshotDate(snapshotDate || null);
+      setAnalyzedSnapshotDate(analysis.snapshot_date ?? (snapshotDate || null));
     } catch (cause: unknown) {
       const apiError = cause as {
         response?: { status?: number; data?: { detail?: unknown } };
@@ -197,7 +235,7 @@ export default function CustomerIntelligenceDashboard() {
                   <Chip
                     color="primary"
                     variant="outlined"
-                    label={`Snapshot: ${analyzedSnapshotDate ?? "Latest available"}`}
+                    label={`Snapshot: ${analyzedSnapshotDate ? formatDate(analyzedSnapshotDate) : "Default"}`}
                   />
                 </>
               )}
@@ -220,7 +258,7 @@ export default function CustomerIntelligenceDashboard() {
             />
             <TextField
               size="small"
-              label="Snapshot date (optional)"
+              label="Snapshot date"
               type="date"
               value={snapshotDate}
               onChange={(event) => setSnapshotDate(event.target.value)}
@@ -239,8 +277,32 @@ export default function CustomerIntelligenceDashboard() {
             </Button>
           </Stack>
           <Alert severity="info" sx={{ mt: 2 }}>
-            Analysis runs in dry-run mode and does not update ERPNext customer fields. A snapshot date excludes orders placed after that date; leave it blank to use the latest available orders.
+            Analysis runs in dry-run mode and does not update ERPNext customer fields. Recency is counted up to the snapshot date, and orders placed after it are left out.
+            {dates?.default_snapshot_date
+              ? ` The date starts at ${formatDate(dates.default_snapshot_date)}, the end of the order history, until live orders cover ${dates.window_days} days.`
+              : ""}
           </Alert>
+          {snapshotWarning && (
+            <Alert
+              severity="warning"
+              sx={{ mt: 2 }}
+              action={
+                dates?.default_snapshot_date ? (
+                  <Button
+                    color="inherit"
+                    size="small"
+                    onClick={() => setSnapshotDate(dates.default_snapshot_date ?? "")}
+                    disabled={isRunning}
+                    sx={{ whiteSpace: "nowrap" }}
+                  >
+                    Use {formatDate(dates.default_snapshot_date)}
+                  </Button>
+                ) : undefined
+              }
+            >
+              {snapshotWarning}
+            </Alert>
+          )}
           {isRunning && (
             <Alert severity="info" sx={{ mt: 2 }}>
               The analysis runs against ERPNext order data and may take several minutes. Keep this page open while it runs.
