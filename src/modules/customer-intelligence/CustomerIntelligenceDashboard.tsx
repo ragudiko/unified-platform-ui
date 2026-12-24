@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Alert,
   Box,
@@ -26,6 +26,7 @@ import {
 import InsightsOutlinedIcon from "@mui/icons-material/InsightsOutlined";
 import PlayArrowOutlinedIcon from "@mui/icons-material/PlayArrowOutlined";
 import {
+  getStoredCustomerSegments,
   runCustomerSegmentation,
   type CustomerSegment,
   type CustomerSegmentationResult,
@@ -64,6 +65,8 @@ export default function CustomerIntelligenceDashboard() {
   const [result, setResult] = useState<CustomerSegmentationResult | null>(null);
   const [isRunning, setIsRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [isLoadingStored, setIsLoadingStored] = useState(true);
   const [search, setSearch] = useState("");
   const [segmentFilter, setSegmentFilter] = useState("all");
   const [page, setPage] = useState(0);
@@ -100,9 +103,27 @@ export default function CustomerIntelligenceDashboard() {
   }, [customers, search, segmentFilter]);
   const customerSort = useSort(filteredCustomers, CUSTOMER_SORT, { onChange: () => setPage(0) });
 
+  useEffect(() => {
+    let active = true;
+    getStoredCustomerSegments()
+      .then((stored) => {
+        if (active) setResult((current) => current ?? stored);
+      })
+      .catch(() => {
+        if (active) setError("Stored customer segments could not be loaded. Run an analysis to see segments.");
+      })
+      .finally(() => {
+        if (active) setIsLoadingStored(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const handleRunAnalysis = async () => {
     setIsRunning(true);
     setError(null);
+    setNotice(null);
     setPage(0);
     try {
       const analysis = await runCustomerSegmentation({
@@ -113,10 +134,15 @@ export default function CustomerIntelligenceDashboard() {
       setAnalyzedSnapshotDate(snapshotDate || null);
     } catch (cause: unknown) {
       const apiError = cause as {
-        response?: { data?: { detail?: unknown } };
+        response?: { status?: number; data?: { detail?: unknown } };
         message?: string;
       };
       const detail = apiError.response?.data?.detail;
+      if (apiError.response?.status === 503 && typeof detail === "string") {
+        // Scoring is not installed on this server: the stored segments stay on screen.
+        setNotice(detail);
+        return;
+      }
       setError(
         typeof detail === "string"
           ? detail
@@ -151,18 +177,30 @@ export default function CustomerIntelligenceDashboard() {
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 2 }}>
             Uses ERPNext sales orders to calculate recency, frequency, and monetary value, then groups customers into business segments.
           </Typography>
+          {isLoadingStored && !result && (
+            <Stack direction="row" spacing={1} sx={{ mb: 2, alignItems: "center" }}>
+              <CircularProgress size={16} />
+              <Typography variant="body2" color="text.secondary">Loading stored segments…</Typography>
+            </Stack>
+          )}
           {result && (
             <Stack direction="row" spacing={1} sx={{ mb: 2, flexWrap: "wrap", rowGap: 1 }}>
-              <Chip
-                color="success"
-                variant="outlined"
-                label={`Displayed results from ${new Date(result.generated_at).toLocaleString()}`}
-              />
-              <Chip
-                color="primary"
-                variant="outlined"
-                label={`Snapshot: ${analyzedSnapshotDate ?? "Latest available"}`}
-              />
+              {result.source === "stored" ? (
+                <Chip color="success" variant="outlined" label="Showing segments from the last scoring run" />
+              ) : (
+                <>
+                  <Chip
+                    color="success"
+                    variant="outlined"
+                    label={`Displayed results from ${new Date(result.generated_at).toLocaleString()}`}
+                  />
+                  <Chip
+                    color="primary"
+                    variant="outlined"
+                    label={`Snapshot: ${analyzedSnapshotDate ?? "Latest available"}`}
+                  />
+                </>
+              )}
             </Stack>
           )}
           <Stack
@@ -208,6 +246,7 @@ export default function CustomerIntelligenceDashboard() {
               The analysis runs against ERPNext order data and may take several minutes. Keep this page open while it runs.
             </Alert>
           )}
+          {notice && <Alert severity="warning" sx={{ mt: 2 }}>{notice}</Alert>}
           {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
         </CardContent>
       </Card>
