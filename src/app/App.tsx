@@ -16,7 +16,7 @@ function NotFound() {
     <Box sx={{ py: 8, textAlign: "center" }}>
       <Typography variant="h4">Page not found</Typography>
       <Typography sx={{ color: "text.secondary", mt: 1, mb: 3 }}>This address does not match any module.</Typography>
-      <Button component={RouterLink} to={DEFAULT_PATH} variant="contained">Go to Inventory Operations</Button>
+      <Button component={RouterLink} to={DEFAULT_PATH} variant="contained">Go to the Overview</Button>
     </Box>
   );
 }
@@ -28,7 +28,7 @@ function NoAccess({ label, roles }: { label: string; roles: readonly string[] })
       <Typography sx={{ color: "text.secondary", mt: 1, mb: 3 }}>
         This module needs one of these ERPNext roles: {roles.join(", ")}. Ask an administrator to add it to your user.
       </Typography>
-      <Button component={RouterLink} to={DEFAULT_PATH} variant="contained">Go to Inventory Operations</Button>
+      <Button component={RouterLink} to={DEFAULT_PATH} variant="contained">Go to the Overview</Button>
     </Box>
   );
 }

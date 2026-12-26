@@ -38,7 +38,8 @@ export function StatCard({
         {loading ? (
           <Skeleton width={80} height={32} />
         ) : (
-          <Typography variant="h5" sx={{ mt: 0.5, color: tone ? `${tone}.main` : "text.primary" }}>
+          // A div, not a p: the value can be a chip (a div), which a paragraph may not contain.
+          <Typography variant="h5" component="div" sx={{ mt: 0.5, color: tone ? `${tone}.main` : "text.primary" }}>
             {value}
           </Typography>
         )}

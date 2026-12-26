@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import CampaignIcon from "@mui/icons-material/Campaign";
 import CloudUploadOutlinedIcon from "@mui/icons-material/CloudUploadOutlined";
+import DashboardOutlinedIcon from "@mui/icons-material/DashboardOutlined";
 import GroupsOutlinedIcon from "@mui/icons-material/GroupsOutlined";
 import Inventory2OutlinedIcon from "@mui/icons-material/Inventory2Outlined";
 import ReceiptLongOutlinedIcon from "@mui/icons-material/ReceiptLongOutlined";
@@ -15,6 +16,7 @@ import {
   MigrationDashboard,
   OrdersDashboard,
   OrderSyncDashboard,
+  OverviewDashboard,
 } from "./moduleViews";
 
 export interface ModuleRoute {
@@ -35,11 +37,12 @@ export interface NavSection {
   items: ModuleRoute[];
 }
 
-// Inventory first: it is the daily control surface and ERPNext stock is the system of record.
+// Overview first (the landing page), then Inventory: the daily control surface, ERPNext stock is the system of record.
 export const NAV_SECTIONS: NavSection[] = [
   {
     title: "Platform modules",
     items: [
+      { path: "overview", label: "Overview", icon: <DashboardOutlinedIcon />, element: <OverviewDashboard />, roles: ALL_ROLES },
       { path: "inventory", label: "Inventory Operations", icon: <Inventory2OutlinedIcon />, element: <InventoryDashboard />, tabs: INVENTORY_TABS, roles: ALL_ROLES },
       { path: "orders", label: "Orders", icon: <ReceiptLongOutlinedIcon />, element: <OrdersDashboard />, tabs: ORDER_TABS, detail: true, roles: ALL_ROLES },
       { path: "order-sync", label: "Order Sync", icon: <SyncProblemOutlinedIcon />, element: <OrderSyncDashboard />, roles: ["operations", "viewer"] },
@@ -55,7 +58,7 @@ export const NAV_SECTIONS: NavSection[] = [
 
 export const MODULE_ROUTES = NAV_SECTIONS.flatMap((section) => section.items);
 
-export const DEFAULT_PATH = "/inventory";
+export const DEFAULT_PATH = "/overview";
 
 export const APP_NAME = "Unified Platform";
 
