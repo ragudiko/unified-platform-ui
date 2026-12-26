@@ -51,7 +51,15 @@ export default function InventoryDashboard() {
 
   const failed24h = events?.last_24h.counts.FAILED ?? 0;
   const synced24h = events?.last_24h.counts.SYNCED ?? 0;
-  const p95 = events?.last_24h.webhook_latency_seconds.p95 ?? null;
+  // NFR-P03: the last 24 hours, or on a quiet day the 24 hours up to the last measured stock change.
+  const p95Today = events?.last_24h.webhook_latency_seconds.p95 ?? null;
+  const lastWindow = events?.latest_window ?? null;
+  const p95 = p95Today ?? lastWindow?.p95 ?? null;
+  const p95Hint = p95Today !== null
+    ? `Last 24 h · target under ${LATENCY_TARGET_SECONDS} s`
+    : lastWindow?.p95 != null
+      ? `No stock changes in 24 h · last measured ${formatDateTime(lastWindow.ends_at)}`
+      : "No stock changes measured yet";
 
   // /inventory and unknown tabs land on the default tab, with its own URL.
   if (tabParam !== tab) return <Navigate to={`/inventory/${tab}`} replace />;
@@ -91,7 +99,7 @@ export default function InventoryDashboard() {
           label="ERPNext → Saleor time (p95)"
           loading={kpiLoading && !events}
           value={formatSeconds(p95)}
-          hint={p95 === null ? "No stock changes measured yet" : `Target under ${LATENCY_TARGET_SECONDS} s`}
+          hint={p95Hint}
           tone={p95 === null ? undefined : p95 <= LATENCY_TARGET_SECONDS ? "success" : "error"}
         />
       </Stack>

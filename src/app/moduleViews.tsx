@@ -6,4 +6,5 @@ export const CustomerIntelligenceDashboard = lazy(() => import("../modules/custo
 export const InventoryDashboard = lazy(() => import("../modules/inventory/InventoryDashboard"));
 export const MigrationDashboard = lazy(() => import("../modules/migration/MigrationDashboard"));
 export const OrdersDashboard = lazy(() => import("../modules/orders/OrdersDashboard"));
+export const OverviewDashboard = lazy(() => import("../modules/overview/OverviewDashboard"));
 export const OrderSyncDashboard = lazy(() => import("../modules/order-sync/OrderSyncDashboard"));

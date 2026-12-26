@@ -210,11 +210,15 @@ export interface InventorySyncEvent {
   created_at: string;
 }
 
+export interface LatencySummary { samples: number; p50: number | null; p95: number | null; max: number | null }
+
 export interface InventoryEventsResponse {
   last_24h: {
     counts: Record<string, number>;
-    webhook_latency_seconds: { samples: number; p50: number | null; p95: number | null; max: number | null };
+    webhook_latency_seconds: LatencySummary;
   };
+  /** The same latency figures for the 24 hours ending at the last measured stock change; null if none ever was. */
+  latest_window?: (LatencySummary & { ends_at: string }) | null;
   /** Events matching the filters, across all pages. */
   total: number;
   events: InventorySyncEvent[];

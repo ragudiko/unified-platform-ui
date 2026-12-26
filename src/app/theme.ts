@@ -40,6 +40,8 @@ export const chartColors = {
   // A magnitude: one hue, light (low) to dark (high).
   sequential: [blue[200], blue[300], blue[400], blue[600], blue[900]],
   neutral: slate[300],
+  // Sync outcomes stacked in one bar (Overview): validated together, light surface.
+  outcome: { synced: blue[600], failed: "#B91C1C" },
 };
 
 declare module "@mui/material/styles" {
